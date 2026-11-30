@@ -1,0 +1,12 @@
+{
+  "name": "dota2-community-hud",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dota 2 中文社区观战 HUD",
+  "main": "desktop/main.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  }
+}

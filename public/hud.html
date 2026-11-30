@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ZM电竞 Dota 2 HUD</title><link rel="stylesheet" href="/style.css"></head>
+<body data-page="hud">
+  <main class="scoreboard" id="scoreboard" hidden>
+    <header class="event-banner"><span id="event-title-preview">ZM电竞</span></header>
+    <section class="selected-hero" id="selected-hero-panel" aria-label="当前观察英雄" hidden>
+      <img class="selected-portrait" id="selected-portrait" alt="">
+      <div class="selected-details">
+        <div class="selected-stat"><span>K / D / A</span><strong id="selected-kda">—</strong></div>
+        <div class="selected-stat"><span>LH / DN</span><strong id="selected-lhdn">—</strong></div>
+        <div class="opponents" id="selected-opponents" aria-label="对五名敌方英雄的击杀次数"></div>
+      </div>
+    </section>
+    <table aria-label="英雄数据榜">
+      <thead><tr><th scope="col"><span class="visually-hidden">英雄</span></th><th scope="col" class="last-hits">正反补</th><th scope="col" class="level">等级</th><th scope="col" class="net-worth">财产总和</th><th scope="col" class="buyback">买活</th></tr></thead>
+      <tbody id="players"></tbody>
+    </table>
+  </main>
+  <script src="/hud-preview.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

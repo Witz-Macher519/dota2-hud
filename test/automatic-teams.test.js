@@ -1,0 +1,43 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {TeamLibrary}=require('../src/team-library'),{HudModel}=require('../src/model'),{createServer}=require('../src/server');
+test('game IDs survive export and restart, old packages work and conflicts are rejected',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hud-auto-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'library.json');let lib=new TeamLibrary(file);
+ const team=lib.upsert({name:'白马俱乐部',displayName:'白马',gameTeamId:'12345'});
+ lib=new TeamLibrary(file);assert.equal(lib.get(team.id).gameTeamId,'12345');
+ const copy=new TeamLibrary();copy.import(lib.export());assert.equal(copy.match({teamId:12345,detectedName:'不同名'}).id,team.id);
+ assert.equal(copy.match({teamId:999,detectedName:'白马俱乐部'}),null);
+ assert.equal(copy.match({teamId:0,detectedName:'白马俱乐部'}).id,team.id);
+ assert.throws(()=>copy.upsert({name:'其他队',displayName:'其他',gameTeamId:'12345'}),/编号已存在/);
+ const previous=JSON.stringify(copy.export());
+ const bad={...lib.export(),teams:[team,{...team,id:'12345678-1234-1234-1234-123456789abc',name:'另一队'}]};
+ assert.throws(()=>copy.import(bad),/重复/);assert.equal(JSON.stringify(copy.export()),previous);
+ const old=lib.export();delete old.teams[0].gameTeamId;const legacy=new TeamLibrary();legacy.import(old);assert.equal(legacy.entries[0].gameTeamId,null);
+ lib.manual('radiant','100');assert.equal(new TeamLibrary(file).isManual('radiant','100'),true);lib.bindMatch('101');assert.equal(lib.isManual('radiant','101'),false);
+});
+test('automatic ID/name matching supports manual correction, resume, swapped sides and new matches',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hud-auto-http-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const lib=new TeamLibrary(),model=new HudModel(),server=createServer(model,{teamLibrary:lib,logoDir:dir});
+ const a=lib.upsert({name:'白马',displayName:'白马队',gameTeamId:'123'}),b=lib.upsert({name:'Dark Horse Prince',displayName:'DHP'});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
+ const base='http://127.0.0.1:'+server.address().port;
+ const post=async(url,data)=>{const r=await fetch(base+url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});assert.equal(r.status,200);return r.json();};
+ const state=async()=> (await fetch(base+'/api/state')).json();
+ const gsi={map:{matchid:'1',clock_time:600,game_time:700,radiant_win_chance:63},league:{radiant:{name:'白马改名',team_id:123},dire:{name:'Dark Horse Prince'}}};
+ await post('/gsi',gsi);let s=await state();assert.equal(s.teams.radiant.libraryId,a.id);assert.equal(s.teams.dire.libraryId,b.id);assert.equal(s.teams.radiant.selectionId,'');assert.equal(s.teams.radiant.selectionSource,'自动匹配战队库');
+ await post('/api/teams/radiant',{name:'临时队名'});s=await state();assert.equal(s.teams.radiant.name,'临时队名');assert.equal(s.teams.radiant.libraryId,null);
+ await post('/api/team-library/assign/radiant',{id:null});s=await state();assert.equal(s.teams.radiant.libraryId,a.id);assert.equal(s.winProbability.officialRaw,63);
+ await post('/api/team-library/assign/radiant',{id:'manual'});s=await state();assert.equal(s.teams.radiant.selectionId,'manual');assert.equal(s.teams.radiant.libraryId,null);
+ gsi.map.matchid='2';[gsi.league.radiant,gsi.league.dire]=[gsi.league.dire,gsi.league.radiant];await post('/gsi',gsi);s=await state();assert.equal(s.teams.radiant.libraryId,b.id);assert.equal(s.teams.dire.libraryId,a.id);
+ gsi.map.matchid='3';gsi.league={radiant:{name:'陌生队'},dire:{name:'白马',team_id:999}};await post('/gsi',gsi);s=await state();assert.equal(s.teams.radiant.name,'陌生队');assert.equal(s.teams.radiant.logoUrl,null);assert.equal(s.teams.dire.libraryId,null);
+});
+test('legacy manual win settings and economic history do not override official chance or write history',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hud-legacy-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const settings=path.join(dir,'settings.json'),history=path.join(dir,'history.json');
+ fs.writeFileSync(settings,JSON.stringify({winProbabilityMode:'manual',winProbabilityManualRadiant:99,eventTitle:'旧赛事'}));
+ const model=new HudModel({settingsPath:settings,historyPath:history});
+ model.ingest({map:{matchid:1,game_time:600,radiant_win_chance:42.5}});assert.equal(model.snapshot().winProbability.officialRaw,42.5);
+ model.ingest({map:{matchid:1,game_time:601}});assert.equal(model.snapshot().winProbability.officialRaw,null);assert.equal(fs.existsSync(history),false);
+ model.setEventTitle('新赛事');const saved=JSON.parse(fs.readFileSync(settings));assert.equal(saved.winProbabilityMode,undefined);assert.equal(saved.eventTitle,'新赛事');
+});

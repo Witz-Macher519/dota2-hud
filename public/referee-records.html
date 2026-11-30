@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>比赛记录</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/referee-control.css"></head><body data-page="control" class="desktop-control referee-page"><main><header class="control-header"><h1>比赛记录</h1><p id="status">连接中…</p></header><section class="settings-section"><h2>裁判ID</h2><form id="referee-profile-form"><input id="referee-id-input" maxlength="40" placeholder="填写你的裁判ID或昵称" aria-label="裁判ID"><button type="submit">保存裁判ID</button><span id="referee-profile-message" role="status"></span></form><p class="compact-status">保存后，新记录使用此裁判ID；以前的未署名记录保持不变。</p></section><section class="settings-section"><div class="preview-toolbar"><label>查看记录<select id="referee-filter" aria-label="按裁判筛选记录"><option value="all">全部裁判</option><option value="unassigned">未署名</option></select></label></div><section id="series-controls">
+<h2>观战记录</h2><p>仅显示最近三天（72小时）的观战记录；较早记录仍保存在本地。连续对阵自动汇总显示范围内的比分。</p>
+<p id="match-message" role="status"></p>
+<details id="match-manual"><summary>补录 / 修改单场</summary><form id="match-form" class="series-capture">
+<input id="match-radiant" maxlength="40" required placeholder="本局天辉全名" aria-label="本局天辉全名">
+<input id="match-dire" maxlength="40" required placeholder="本局夜魇全名" aria-label="本局夜魇全名">
+<input id="match-id" inputmode="numeric" pattern="[1-9][0-9]{0,19}" required placeholder="比赛编号" aria-label="比赛编号">
+<select id="match-winner" aria-label="胜方"><option value="">待确认</option><option value="radiant">天辉获胜</option><option value="dire">夜魇获胜</option></select>
+<button type="button" id="match-use-current">填入当前比赛</button><button type="submit">保存单场</button></form></details>
+<div id="match-list"></div><label for="match-copy-text">复制内容</label><textarea id="match-copy-text" readonly aria-label="比分与比赛编号"></textarea>
+</section></section></main><script src="/app.js"></script><script src="/control-lists.js"></script><script src="/matches.js"></script></body></html>
