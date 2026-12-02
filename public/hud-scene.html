@@ -1,0 +1,66 @@
+<div id="hud-stage">
+  <section class="hud-component" data-hud-component="economy"><div class="hud-content">
+<div class="scoreboard" id="scoreboard" hidden>
+    <header class="event-banner"><span id="event-title-preview">XX杯小组赛 天辉V夜魇</span></header>
+    <section class="selected-hero" id="selected-hero-panel" aria-label="当前观察英雄" hidden>
+      <img class="selected-portrait" id="selected-portrait" alt="">
+      <div class="selected-details">
+        <div class="selected-stat"><span>K / D / A</span><strong id="selected-kda">—</strong></div>
+        <div class="selected-stat"><span>LH / DN</span><strong id="selected-lhdn">—</strong></div>
+        <div class="opponents" id="selected-opponents" aria-label="对五名敌方英雄的击杀次数"></div>
+      </div>
+    </section>
+    <table aria-label="英雄数据榜">
+      <thead><tr><th scope="col"><span class="visually-hidden">英雄</span></th><th scope="col" class="last-hits">正反补</th><th scope="col" class="level">等级经验</th><th scope="col" class="net-worth">经济</th><th scope="col" class="buyback">买活状态</th><th scope="col" class="net-worth-change" title="过去五分钟净资产变化">近 5 分钟经济</th></tr></thead>
+      <tbody id="players"></tbody>
+    </table>
+  </div>
+  </div></section>
+  <section class="hud-component" data-hud-component="radiant"><div class="hud-content">
+<div data-team-field="team-badge" class="team-badge radiant" aria-label="天辉战队" hidden>
+    <div class="team-content">
+      <span data-team-field="team-copy" class="team-copy">
+        <span data-team-field="team-name" class="team-name">天辉</span>
+      </span>
+        <span data-team-field="team-win-rate" class="team-win-rate" hidden></span>
+        <span data-team-field="team-pause" class="team-pause-inline radiant" aria-hidden="true" hidden><span>暂停剩余</span><strong data-team-field="team-pause-time">15:00</strong></span>
+      <img data-team-field="team-logo" class="team-logo" alt="" hidden>
+    </div>
+  </div>
+
+  </div></section>
+  <section class="hud-component" data-hud-component="dire"><div class="hud-content">
+<div data-team-field="team-badge" class="team-badge dire" aria-label="夜魇战队" hidden>
+    <div class="team-content">
+      <img data-team-field="team-logo" class="team-logo" alt="" hidden>
+      <span data-team-field="team-copy" class="team-copy">
+        <span data-team-field="team-name" class="team-name">夜魇</span>
+      </span>
+        <span data-team-field="team-win-rate" class="team-win-rate" hidden></span>
+        <span data-team-field="team-pause" class="team-pause-inline dire" aria-hidden="true" hidden><span>暂停剩余</span><strong data-team-field="team-pause-time">15:00</strong></span>
+    </div>
+  </div>
+
+  </div></section>
+  <section class="hud-component" data-hud-component="detail" hidden><div class="hud-content"></div></section>
+  <section class="hud-component" data-hud-component="roshan" hidden>
+    <div class="hud-content objective-strip">
+      <div class="roshan-slot">
+        <div class="roshan-bar" hidden>
+          <img class="roshan-icon" alt="">
+          <span class="roshan-label"></span><time class="roshan-time"></time>
+        </div>
+      </div>
+      <div class="glyph-pair" role="group" aria-label="防御符文">
+        <div class="glyph-status" data-glyph-side="radiant">
+          <span class="glyph-emblem" aria-hidden="true"><span class="glyph-tower"></span><b class="glyph-charges" hidden></b></span>
+          <time class="glyph-time" hidden></time>
+        </div>
+        <div class="glyph-status" data-glyph-side="dire">
+          <span class="glyph-emblem" aria-hidden="true"><span class="glyph-tower"></span><b class="glyph-charges" hidden></b></span>
+          <time class="glyph-time" hidden></time>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

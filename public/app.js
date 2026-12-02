@@ -9,19 +9,30 @@ const matchClock = seconds => {
   const time = Math.floor(Math.abs(seconds));
   return `${seconds < 0 ? '-' : ''}${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`;
 };
-const probabilityText = value => Number.isFinite(value) ? `${Math.round(value * 10) / 10}%`.replace('.0%', '%') : '—';
+function teamWinPercent(state, side) {
+  const value = state.winProbability?.officialRaw;
+  if (!Number.isFinite(value)) return null;
+  const radiant = Math.round(value);
+  return side === 'dire' ? 100 - radiant : radiant;
+}
+
+const probabilityText = value => value === null ? '—' : `${value}%`;
 const pauseClock = milliseconds => {
   if (!Number.isFinite(milliseconds)) return '—';
   const total = Math.ceil(Math.abs(milliseconds) / 1000);
   const value = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
   return milliseconds < 0 ? `超时 ${value}` : value;
 };
+const pauseTimerText = pause => pauseClock(pause.mode === 'countup'
+  ? Math.floor(pause.elapsedMs / 1000) * 1000 : pause.countdownMs);
 let teamPreviewPause=null;
 if(typeof globalThis.addEventListener==='function')globalThis.addEventListener('message',event=>{if(typeof parent!=='undefined'&&event.source===parent&&event.origin===location.origin&&document.body?.dataset?.preview==='true'&&event.data?.type==='team-preview-pause'&&typeof event.data.active==='boolean'){teamPreviewPause=event.data.active;refresh();}});
 const rows = new Map();
 const opponentSlots = [];
-const displayStage = clockTime => !Number.isFinite(clockTime) || clockTime < 15 ? 'hidden'
-  : clockTime < 345 ? 'last-hits' : clockTime < 1845 ? 'wealth' : 'buyback';
+const displayColumns = state => state.previewColumns ?? (
+  (Number.isFinite(state.clockTime)
+    ? state.observerSettings?.stages?.findLast(stage => stage.startSeconds <= state.clockTime)?.columns
+    : undefined) ?? state.observerSettings?.bpColumns ?? []);
 const TEAM_NAME_WIDTH = 160;
 const TEAM_TEXT_WIDTH = TEAM_NAME_WIDTH - 4;
 const TEAM_FONT_SIZE = 24;
@@ -169,30 +180,92 @@ function createRow() {
   const buybackReason = document.createElement('span');
   buybackReason.className = 'buyback-reason';
   buyback.append(buybackLabel, buybackReason);
-  tr.append(hero, lastHits, level, netWorth, buyback);
-  return { tr, portrait, lastHits, badge, levelNumber, fill, amount, buyback, buybackLabel, buybackReason };
+  const netWorthChange = document.createElement('td');
+  netWorthChange.className = 'net-worth-change';
+  tr.append(hero, lastHits, level, netWorth, buyback, netWorthChange);
+  return { tr, portrait, lastHits, badge, levelNumber, fill, amount, buyback, buybackLabel, buybackReason, netWorthChange };
+}
+
+function renderLevel(badge, number, player) {
+  number.textContent = fmt(player.level);
+  badge.title = Number.isFinite(player.xpProgress) ? `本级经验 ${Math.round(player.xpProgress * 100)}%` : '暂无经验进度';
+  badge.style.setProperty('--xp-progress', `${Math.round((player.xpProgress ?? 0) * 1000) / 10}%`);
+}
+
+function renderBuyback(status, label, reason) {
+  label.textContent = status?.available === null || status?.available === undefined ? '—' : status.available ? '是' : '否';
+  if (status?.available === false && status.cooldown > 0) {
+    reason.textContent = `（CD${countdown(status.cooldown)}）`;
+    reason.className = 'buyback-reason';
+  } else if (status?.available === false && status.deficit > 0) {
+    reason.textContent = `（-${fmt(status.deficit)}）`;
+    reason.className = 'buyback-reason deficit';
+  } else {
+    reason.textContent = '';
+    reason.className = 'buyback-reason';
+  }
 }
 
 function updateRow(row, player, maxWorth, stage) {
   const status = player.buyback;
-  row.tr.className = `${player.team === 'Radiant' ? 'radiant' : 'dire'}${stage === 'buyback' && status?.available === true ? ' buyback-ready' : ''}`;
+  row.tr.className = `${player.team === 'Radiant' ? 'radiant' : 'dire'}${stage.includes('buyback') && status?.available === true ? ' buyback-ready' : ''}`;
   updatePortrait(row.portrait, player.hero);
   row.lastHits.textContent = [player.lastHits, player.denies].map(fmt).join(' / ');
-  row.levelNumber.textContent = fmt(player.level);
-  row.badge.style.setProperty('--xp-progress', `${Math.round((player.xpProgress ?? 0) * 1000) / 10}%`);
+  renderLevel(row.badge, row.levelNumber, player);
   row.fill.style.width = `${Math.max(0, (player.netWorth ?? 0) / maxWorth) * 100}%`;
   row.amount.textContent = fmt(player.netWorth);
+  const change = player.netWorthChange5m;
+  row.netWorthChange.textContent = Number.isFinite(change) ? (change > 0 ? '+' : '') + fmt(change) : '—';
+  row.netWorthChange.title = Number.isFinite(change) ? '过去五分钟净资产变化' : '没有可用的五分钟前数据';
   row.buyback.className = `buyback${status?.available === true ? ' available' : ''}`;
-  row.buybackLabel.textContent = status?.available === null || status?.available === undefined ? '—' : status.available ? '是' : '否';
-  if (status?.available === false && status.cooldown > 0) {
-    row.buybackReason.textContent = `（CD${countdown(status.cooldown)}）`;
-    row.buybackReason.className = 'buyback-reason';
-  } else if (status?.available === false && status.deficit > 0) {
-    row.buybackReason.textContent = `（-${fmt(status.deficit)}）`;
-    row.buybackReason.className = 'buyback-reason deficit';
-  } else {
-    row.buybackReason.textContent = '';
-    row.buybackReason.className = 'buyback-reason';
+  renderBuyback(status, row.buybackLabel, row.buybackReason);
+}
+
+function renderTeamBadge(root, side, state, previewPause) {
+  const field = name => root.querySelector('[data-team-field="' + name + '"], #' + name);
+  const badge = field('team-badge');
+  if (!badge) return;
+  badge.hidden = state.matchVisible !== true && document.body?.dataset?.preview !== 'true';
+  if (field('team-name')) {
+    const team = state.teams?.[side];
+    const displayName = team?.displayName ?? (side === 'radiant' ? '天辉' : '夜魇');
+    const layout = teamNameLayouts(state)[side];
+    const visibleName = layout.lines.join('\n');
+    if (field('team-name').textContent !== visibleName) field('team-name').textContent = visibleName;
+    const fontSize = `${layout.fontSize}px`;
+    if (field('team-name').style.fontSize !== fontSize) field('team-name').style.fontSize = fontSize;
+    field('team-name').style.width = `${layout.width}px`;
+    const copy = field('team-copy');
+    if (copy) { copy.style.width = `${layout.width}px`; copy.style.flexBasis = `${layout.width}px`; }
+    field('team-name').className = layout.lines.length === 2 ? 'team-name two-lines' : 'team-name';
+    field('team-name').title = team?.name ?? '';
+    const logo = field('team-logo');
+    logo.hidden = !team?.logoUrl;
+    if (team?.logoUrl && logo.getAttribute('src') !== team.logoUrl) logo.src = team.logoUrl;
+    logo.alt = team?.name ? `${team.name} 队标` : '';
+    const probability = teamWinPercent(state, side);
+    const winRate = field('team-win-rate');
+    if (winRate) {
+      winRate.hidden = probability === null;
+      if (probability !== null) winRate.textContent = probabilityText(probability);
+    }
+    const teamPause = field('team-pause');
+    const teamPauseTime = field('team-pause-time');
+    if (teamPause) {
+      const pause = state.pause;
+      const visible = pause?.active === true && (previewPause || !pause.assignedSide || pause.assignedSide === side);
+      teamPause.hidden = !visible;
+      teamPause.setAttribute('aria-hidden', visible ? 'false' : 'true');
+      if (visible && teamPauseTime) {
+        teamPause.firstElementChild.textContent = pause.mode === 'countup' ? '暂停计时' : '暂停剩余';
+        teamPauseTime.textContent = pauseTimerText(pause);
+      }
+      const teamBadge = field('team-badge');
+      if (teamBadge) {
+        teamBadge.className = `team-badge ${side}${visible ? ' paused' : ''}${logo.hidden ? ' no-logo' : ''}`;
+        teamBadge.style.width = `${94 + Math.max(layout.width, 44)}px`;
+      }
+    }
   }
 }
 
@@ -200,57 +273,31 @@ function render(state) {
   if ($('league-status')) $('league-status').textContent = state.diagnostics?.topLevel?.includes('league')
     ? '已读取赛事队伍数据'
     : '未收到赛事队伍数据，可手动填写';
-  const officialRadiantWin = state.winProbability?.officialRaw;
-  if ($('control-win-radiant')) $('control-win-radiant').textContent = Number.isFinite(officialRadiantWin) ? probabilityText(officialRadiantWin) : '—';
-  if ($('control-win-dire')) $('control-win-dire').textContent = Number.isFinite(officialRadiantWin) ? probabilityText(Math.round((100 - officialRadiantWin) * 10) / 10) : '—';
+  const sampleWinRate = $('team-preview-sample');
+  if (sampleWinRate) sampleWinRate.hidden = state.previewMatchActive;
+  if ($('control-win-radiant')) $('control-win-radiant').textContent = probabilityText(teamWinPercent(state, 'radiant'));
+  if ($('control-win-dire')) $('control-win-dire').textContent = probabilityText(teamWinPercent(state, 'dire'));
   const side = document.body?.dataset?.side;
-  if ($('team-badge')) $('team-badge').hidden = state.matchVisible !== true && document.body?.dataset?.preview !== 'true';
-  if (side && $('team-name')) {
-    const team = state.teams?.[side];
-    const displayName = team?.displayName ?? (side === 'radiant' ? '天辉' : '夜魇');
-    const layout = teamNameLayouts(state)[side];
-    const visibleName = layout.lines.join('\n');
-    if ($('team-name').textContent !== visibleName) $('team-name').textContent = visibleName;
-    const fontSize = `${layout.fontSize}px`;
-    if ($('team-name').style.fontSize !== fontSize) $('team-name').style.fontSize = fontSize;
-    $('team-name').style.width = `${layout.width}px`;
-    const copy = $('team-copy');
-    if (copy) { copy.style.width = `${layout.width}px`; copy.style.flexBasis = `${layout.width}px`; }
-    $('team-name').className = layout.lines.length === 2 ? 'team-name two-lines' : 'team-name';
-    $('team-name').title = team?.name ?? '';
-    const logo = $('team-logo');
-    logo.hidden = !team?.logoUrl;
-    if (team?.logoUrl && logo.getAttribute('src') !== team.logoUrl) logo.src = team.logoUrl;
-    logo.alt = team?.name ? `${team.name} 队标` : '';
-    const officialRadiant = state.winProbability?.officialRaw;
-    const probability = Number.isFinite(officialRadiant)
-      ? side === 'radiant' ? officialRadiant : Math.round((100 - officialRadiant) * 10) / 10
-      : null;
-    const winRate = $('team-win-rate');
-    if (winRate) {
-      winRate.hidden = probability === null;
-      if (probability !== null) winRate.textContent = probabilityText(probability);
-    }
-    const teamPause = $('team-pause');
-    const teamPauseTime = $('team-pause-time');
-    if (teamPause) {
-      const remaining = state.pause?.remainingMs?.[side];
-      const visible = state.pause?.active === true && state.pause?.assignedSide === side;
-      teamPause.hidden = !visible;
-      teamPause.className = `team-pause-inline ${side}${Number.isFinite(remaining) && remaining < 0 ? ' overtime' : ''}`;
-      teamPause.setAttribute('aria-hidden', visible ? 'false' : 'true');
-      if (teamPauseTime && Number.isFinite(remaining)) teamPauseTime.textContent = pauseClock(remaining);
-      const teamBadge = $('team-badge');
-      if (teamBadge) {
-        teamBadge.className = `team-badge ${side}${visible ? ' paused' : ''}${logo.hidden ? ' no-logo' : ''}`;
-        teamBadge.style.width = `${94 + Math.max(layout.width, 44)}px`;
-      }
-    }
+  if (side) renderTeamBadge(document.body, side, state, teamPreviewPause === true);
+  for (const root of document.querySelectorAll?.('[data-hud-component="radiant"],[data-hud-component="dire"]') ?? []) {
+    renderTeamBadge(root, root.dataset.hudComponent, state, false);
   }
   if (typeof document.querySelectorAll === 'function') {
     for (const control of document.querySelectorAll('.team-control')) {
       const team = state.teams?.[control.dataset.side];
       if (!team) continue;
+      const autoName = control.querySelector('.detected-live-name');
+      if (autoName) {
+        autoName.textContent = state.status === 'live' && team.detectedName ? team.detectedName : '等待识别';
+        const upload = control.querySelector('.detected-logo-input');
+        upload.dataset.teamKey = team.detectedLogoKey ?? '';
+        upload.disabled = !team.detectedLogoKey;
+        const detectedLogo = control.querySelector('.detected-logo-image');
+        detectedLogo.hidden = !team.detectedLogoUrl;
+        if (team.detectedLogoUrl && detectedLogo.getAttribute('src') !== team.detectedLogoUrl) {
+          detectedLogo.src = team.detectedLogoUrl;
+        }
+      }
       const selectionStatus=control.querySelector('.team-selection-status');
       if(selectionStatus) selectionStatus.textContent=`${team.selectionSource ?? '自动读取'} · 识别：${team.detectedName ?? '未提供'} · 编号：${team.teamId ?? '未提供'}`;
       const input = control.querySelector('.team-name-input');
@@ -268,55 +315,23 @@ function render(state) {
       if (team.logoUrl && preview.getAttribute('src') !== team.logoUrl) preview.src = team.logoUrl;
     }
   }
-  if ($('event-title-preview')) $('event-title-preview').textContent = state.eventTitle ?? 'ZM电竞';
-  if ($('event-title-input') && document.activeElement !== $('event-title-input')) $('event-title-input').value = state.eventTitle ?? '';
+  if ($('event-title-preview')) $('event-title-preview').textContent = state.eventTitle ?? 'XX杯小组赛 天辉V夜魇';
+  const eventInput = $('event-title-input');
+  if (eventInput && !eventInput.dataset.dirty && document.activeElement !== eventInput) {
+    eventInput.value = state.eventTitle ?? '';
+  }
   const pause = state.pause;
   if (pause) {
-    const names = { radiant: state.teams?.radiant?.displayName ?? '天辉', dire: state.teams?.dire?.displayName ?? '夜魇' };
-    const sourceText = pause.assignmentSource === 'gsi-event' ? 'GSI 自动识别'
-      : pause.assignmentSource?.startsWith('manual') ? '导播确认' : '待确认';
-    for (const side of ['radiant', 'dire']) {
-      const name = names[side];
-      const remaining = pause.remainingMs?.[side];
-      if ($(`pause-${side}-name`)) $(`pause-${side}-name`).textContent = name;
-      if ($(`pause-${side}-time`)) $(`pause-${side}-time`).textContent = pauseClock(remaining);
-      if ($(`pause-overlay-${side}-name`)) $(`pause-overlay-${side}-name`).textContent = name;
-      if ($(`pause-overlay-${side}-time`)) $(`pause-overlay-${side}-time`).textContent = pauseClock(remaining);
-      const overlayTeam = $(`pause-overlay-${side}`);
-      if (overlayTeam) overlayTeam.className = `pause-overlay-team ${side}${pause.active && pause.assignedSide === side ? ' active' : ''}${remaining < 0 ? ' overtime' : ''}`;
-      const controlTeam = document.querySelector?.(`.pause-team.${side}`);
-      if (controlTeam) controlTeam.className = `pause-team ${side}${pause.active && pause.assignedSide === side ? ' active' : ''}${remaining < 0 ? ' overtime' : ''}`;
-    }
-    if ($('pause-status')) {
-      const last = pause.lastPause;
-      $('pause-status').textContent = pause.active
-        ? pause.assignedSide
-          ? `比赛已暂停 · ${sourceText}：${names[pause.assignedSide]} · 本次 ${pauseClock(pause.elapsedMs)}`
-          : `比赛已暂停 · 暂停方待确认 · 本次 ${pauseClock(pause.elapsedMs)}（尚未扣除）`
-        : last
-          ? `比赛进行中 · 上次暂停 ${pauseClock(last.durationMs)} · ${last.side ? names[last.side] : '暂停方未识别，尚未扣除'}`
-          : `比赛进行中 · 双方各有 15:00${pause.eventsProviderDetected ? ' · 已收到 events 数据' : ' · 尚未收到 events 数据'}`;
-    }
-    if ($('pause-diagnostics')) $('pause-diagnostics').textContent = JSON.stringify({
-      eventsProviderDetected: pause.eventsProviderDetected,
-      active: pause.active,
-      assignedSide: pause.assignedSide,
-      assignmentSource: pause.assignmentSource,
-      evidence: pause.evidence,
-      lastPause: pause.lastPause,
-      rawEvents: pause.rawEvents
-    }, null, 2);
-    if ($('pause-overlay')) {
-      $('pause-overlay').hidden = state.matchVisible !== true || !pause.active;
-      $('pause-overlay-status').textContent = pause.assignedSide
-        ? `${sourceText} · ${names[pause.assignedSide]}暂停 · 本次 ${pauseClock(pause.elapsedMs)}`
-        : `正在识别暂停方 · 本次 ${pauseClock(pause.elapsedMs)}`;
+    const timer = $('pause-countdown');
+    if (timer) {
+      if (timer.tagName !== 'OUTPUT') timer.hidden = state.matchVisible !== true || !pause.active;
+      timer.textContent = pause.active ? pauseTimerText(pause) : '等待游戏暂停';
     }
   }
-  const stage = displayStage(state.clockTime);
+  const columns = displayColumns(state);
   if ($('scoreboard')) {
-    $('scoreboard').hidden = state.matchVisible !== true || stage === 'hidden';
-    $('scoreboard').className = `scoreboard stage-${stage}`;
+    $('scoreboard').hidden = (state.matchVisible !== true && state.battleDataVisible !== true) || !columns.length;
+    $('scoreboard').dataset.columns = columns.join(' ');
   }
   renderSelected(state.selectedHero);
   if ($('status')) {
@@ -324,7 +339,7 @@ function render(state) {
     $('status').textContent = `${status} · 比赛时钟 ${matchClock(state.clockTime)} · 已识别 ${state.players.length}/10 名选手`;
   }
   if ($('players')) {
-    const players = stage === 'last-hits' ? [...state.players].sort((a, b) =>
+    const players = columns.includes('last-hits') && !columns.includes('net-worth') ? [...state.players].sort((a, b) =>
       (b.lastHits ?? -Infinity) - (a.lastHits ?? -Infinity) ||
       (b.denies ?? -Infinity) - (a.denies ?? -Infinity) || a.id.localeCompare(b.id)) : state.players;
     const maxWorth = Math.max(1, ...players.map(p => p.netWorth ?? 0));
@@ -336,7 +351,7 @@ function render(state) {
     players.forEach((player, index) => {
       let row = rows.get(player.id);
       if (!row) { row = createRow(); rows.set(player.id, row); }
-      updateRow(row, player, maxWorth, stage);
+      updateRow(row, player, maxWorth, columns);
       // Keep the same image elements mounted; move a row only when its rank changes.
       if (tbody.children[index] !== row.tr) tbody.insertBefore(row.tr, tbody.children[index] ?? null);
     });
@@ -347,16 +362,23 @@ function render(state) {
 }
 
 const titleForm = $('event-title-form');
+$('event-title-input')?.addEventListener('input', event => { event.target.dataset.dirty = '1'; });
 if (titleForm) titleForm.addEventListener('submit', async event => {
   event.preventDefault();
   const message = $('event-title-message');
+  const input = $('event-title-input');
+  const draft = input.value;
   try {
     const response = await fetch('/api/settings', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ eventTitle: $('event-title-input').value })
+      body: JSON.stringify({ eventTitle: draft })
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error ?? '保存失败');
+    if (input.value === draft) {
+      input.value = result.eventTitle;
+      delete input.dataset.dirty;
+    }
     message.textContent = '已保存，直播画面会自动更新';
     refresh();
   } catch (error) { message.textContent = error.message; }
@@ -369,19 +391,6 @@ async function updatePause(path, body = {}) {
   await refresh();
 }
 
-if ($('pause-status')) {
-  for (const button of document.querySelectorAll('[data-pause-side]')) {
-    button.addEventListener('click', async () => {
-      try { await updatePause('/api/pause/assign', { side: button.dataset.pauseSide }); }
-      catch (error) { $('pause-status').textContent = error.message; }
-    });
-  }
-  $('pause-reset').addEventListener('click', async () => {
-    if (!window.confirm('确定把双方暂停时间都重置为 15:00，并清除本场暂停记录吗？')) return;
-    try { await updatePause('/api/pause/reset'); }
-    catch (error) { $('pause-status').textContent = error.message; }
-  });
-}
 
 if (typeof document.querySelectorAll === 'function') {
   for (const control of document.querySelectorAll('.team-control')) {
@@ -435,22 +444,46 @@ if (typeof document.querySelectorAll === 'function') {
   }
 }
 
+function paintPreviewBackground(layout) {
+  const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+  if (query.get('layoutCrop') !== '1') return;
+  const body = document.body;
+  const panel = layout?.panels?.[body.dataset.side ?? 'economy'];
+  if (!panel || !(panel.scale > 0)) return;
+  body.dataset.layoutCrop = 'true';
+  const width = body.dataset.side ? 380 : 460;
+  const height = body.dataset.side ? 150 : 540;
+  const scale = Math.min(panel.scale, 1920 / width, 1080 / height);
+  const x = Math.min(panel.x, 1920 - width * scale);
+  const y = Math.min(panel.y, 1080 - height * scale);
+  body.style.backgroundSize = 1920 / scale + 'px ' + 1080 / scale + 'px';
+  body.style.backgroundPosition = -x / scale + 'px ' + -y / scale + 'px';
+}
+
 async function refresh() {
   try {
     const library = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('library') : null;
       const response = await fetch('/api/state' + (library ? '?library=' + encodeURIComponent(library)
         + (document.body?.dataset?.preview === 'true' ? '&preview=1&side=' + document.body.dataset.side : '') : ''), { cache: 'no-store' });
     if (!response.ok) throw new Error('State request failed');
-    let state=await response.json();
+    let state = await response.json();
     if(typeof globalThis.hudPreviewState==='function')state=globalThis.hudPreviewState(state);
-    if(document.body?.dataset?.page==='team'&&document.body?.dataset?.preview==='true'&&teamPreviewPause!==null)state={...state,pause:{...state.pause,active:teamPreviewPause,assignedSide:teamPreviewPause?document.body.dataset.side:null}};
+    if(!state.previewMatchActive&&document.body?.dataset?.page==='team'&&document.body?.dataset?.preview==='true'&&teamPreviewPause!==null)state={...state,pause:{...state.pause,active:teamPreviewPause,assignedSide:teamPreviewPause?document.body.dataset.side:null}};
+    paintPreviewBackground(state.hudLayout);
     globalThis.hudState=state;
+    if (!globalThis.hudScene?.editor) globalThis.hudScene?.apply(state.hudLayout);
     render(state);
+    globalThis.hudDetailPanel?.(state);
+    globalThis.hudRoshanPanel?.(state);
   }
   catch {
-    for (const id of ['team-badge', 'scoreboard', 'pause-overlay']) {
-      if ($(id)) $(id).hidden = true;
+    globalThis.hudDetailPanel?.(null);
+    globalThis.hudRoshanPanel?.(null);
+    for (const id of ['team-badge', 'scoreboard', 'pause-countdown']) {
+      if ($(id)?.tagName === 'OUTPUT') $(id).textContent = '连接失败';
+      else if ($(id)) $(id).hidden = true;
     }
+    for (const badge of document.querySelectorAll?.('[data-team-field="team-badge"]') ?? []) badge.hidden = true;
     if ($('status')) $('status').textContent = '本地服务连接失败';
   }
 }

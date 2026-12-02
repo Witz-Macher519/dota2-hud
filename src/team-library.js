@@ -34,14 +34,16 @@ function validateEntry(input, requireId = false) {
   return { id:id.toLowerCase(), name, displayName, logo, updatedAt, gameTeamId: rawId || null };
 }
 class TeamLibrary {
-  constructor(file = null) {
+  constructor(file = null, { portable = false } = {}) {
+    this.portable=portable;
     this.file=file; this.entries=[]; this.assignments={radiant:null,dire:null}; this.revision=randomUUID(); this.updatedAt=null;
     if (file && fs.existsSync(file)) {
-      const saved=JSON.parse(fs.readFileSync(file,'utf8'));
+      if (portable && fs.lstatSync(file).size > MAX_PACKAGE) throw new Error('战队资料包不能超过 32 MB');
+      const saved=JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/, ''));
       this.entries=this.validatePackage(saved);
       this.revision=saved.revision || this.revision; this.updatedAt=saved.updatedAt || null;
       for (const side of ['radiant','dire']) {
-        const assignment=saved.assignments?.[side];
+        const assignment=portable ? null : saved.assignments?.[side];
         if (assignment && (assignment.manual === true || this.entries.some(team=>team.id===assignment.teamId)) && typeof assignment.matchId==='string') this.assignments[side]=assignment;
       }
     }
@@ -56,14 +58,16 @@ class TeamLibrary {
     return teams;
   }
   export() { return {format:FORMAT,version:1,revision:this.revision,updatedAt:this.updatedAt,teams:this.entries}; }
-  change(fn) {
+  change(fn, { assignmentOnly = false } = {}) {
     const previous={entries:this.entries,assignments:structuredClone(this.assignments),revision:this.revision,updatedAt:this.updatedAt};
     try {
-      fn(); this.revision=randomUUID(); this.updatedAt=new Date().toISOString();
+      fn();
+      if (assignmentOnly && this.portable) return;
+      this.revision=randomUUID(); this.updatedAt=new Date().toISOString();
       if (Buffer.byteLength(JSON.stringify(this.export()),'utf8')>MAX_PACKAGE) throw new Error('战队库总容量不能超过 32 MB');
       if (this.file) {
         fs.mkdirSync(path.dirname(this.file),{recursive:true});
-        fs.writeFileSync(this.file+'.tmp',JSON.stringify({...this.export(),assignments:this.assignments},null,2));
+        fs.writeFileSync(this.file+'.tmp',JSON.stringify(this.portable ? this.export() : {...this.export(),assignments:this.assignments}));
         fs.renameSync(this.file+'.tmp',this.file);
       }
     } catch(error) { Object.assign(this,previous); throw error; }
@@ -80,7 +84,7 @@ class TeamLibrary {
   get(id) { const team=this.entries.find(entry=>entry.id===id); if (!team) throw new Error('找不到这支战队'); return team; }
   delete(id) {
     this.get(id);
-    if (Object.values(this.assignments).some(item=>item?.teamId===id)) throw new Error('这支队伍正在使用，请先在赛事管理中切回手动设置');
+    if (Object.values(this.assignments).some(item=>item?.teamId===id)) throw new Error('这支队伍正在使用，请先在本场战队中切回自动读取');
     this.change(()=>{this.entries=this.entries.filter(entry=>entry.id!==id);});
   }
   import(input) {
@@ -97,12 +101,12 @@ class TeamLibrary {
   assign(side,id,matchId) {
     if(!['radiant','dire'].includes(side)) throw new Error('未知阵营');
     if(id) this.get(id);
-    this.change(()=>{this.assignments[side]=id?{teamId:id,matchId:String(matchId??'pending')}:null;});
+    this.change(()=>{this.assignments[side]=id?{teamId:id,matchId:String(matchId??'pending')}:null;},{ assignmentOnly: true });
   }
   clear(side) { if(this.assignments[side]) this.assign(side,null); }
   manual(side,matchId) {
     if(!['radiant','dire'].includes(side)) throw new Error('未知阵营');
-    this.change(()=>{this.assignments[side]={manual:true,teamId:null,matchId:String(matchId??'pending')};});
+    this.change(()=>{this.assignments[side]={manual:true,teamId:null,matchId:String(matchId??'pending')};},{ assignmentOnly: true });
   }
   isManual(side,matchId) {
     const entry=this.assignments[side];
@@ -123,7 +127,7 @@ class TeamLibrary {
     const id=String(matchId);
     const changed=Object.values(this.assignments).some(entry=>entry && entry.matchId!==id);
     if(!changed) return;
-    this.change(()=>{for(const side of ['radiant','dire']) {const entry=this.assignments[side]; if(entry?.matchId==='pending') entry.matchId=id; else if(entry && entry.matchId!==id) this.assignments[side]=null;}});
+    this.change(()=>{for(const side of ['radiant','dire']) {const entry=this.assignments[side]; if(entry?.matchId==='pending') entry.matchId=id; else if(entry && entry.matchId!==id) this.assignments[side]=null;}},{ assignmentOnly: true });
   }
   selected(side,matchId) {
     const entry=this.assignments[side];

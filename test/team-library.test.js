@@ -46,11 +46,13 @@ test('HTTP exports/imports a self-contained library, previews it in isolation an
   const post=async(url,body)=>{const response=await fetch(base+url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(response.status,200);return response.json();};
   const saved=await post('/api/team-library',{name:'今天你黏住了吗？',displayName:'黏住队',logo});
   const id=saved.team.id;
+  const sample=await(await fetch(base+'/api/state?library='+id+'&preview=1&side=dire')).json();
+  assert.equal(sample.winProbability.officialRaw,62.5);assert.equal(sample.pause.active,true);assert.equal(sample.pause.assignedSide,'dire');assert.equal(sample.pause.remainingMs.dire,681000);
   await post('/gsi',{map:{matchid:'123',game_state:'DOTA_GAMERULES_STATE_GAME_IN_PROGRESS',clock_time:900,radiant_win_chance:64},league:{radiant:{name:'原天辉'},dire:{name:'原夜魇'}}});
   const preview=await (await fetch(base+'/api/state?library='+id)).json();
   assert.equal(preview.teams.radiant.displayName,'黏住队');assert.equal(preview.teams.dire.displayName,'黏住队');assert.equal(preview.winProbability.officialRaw,null);assert.equal(preview.pause.active,false);
-  const sample=await(await fetch(base+'/api/state?library='+id+'&preview=1&side=dire')).json();
-  assert.equal(sample.winProbability.officialRaw,62.5);assert.equal(sample.pause.active,true);assert.equal(sample.pause.assignedSide,'dire');assert.equal(sample.pause.remainingMs.dire,681000);
+  const live = await (await fetch(base+'/api/state?library='+id+'&preview=1&side=dire')).json();
+  assert.equal(live.winProbability.officialRaw,64);assert.equal(live.pause.active,false);
   let state=await (await fetch(base+'/api/state')).json();assert.equal(state.teams.radiant.name,'原天辉');assert.equal(state.winProbability.officialRaw,64);
   await post('/api/team-library/assign/radiant',{id});
   state=await (await fetch(base+'/api/state')).json();assert.equal(state.teams.radiant.displayName,'黏住队');assert.equal(state.teams.radiant.libraryId,id);assert.equal(state.winProbability.officialRaw,64);
@@ -62,8 +64,39 @@ test('HTTP exports/imports a self-contained library, previews it in isolation an
   await post('/api/team-library/assign/dire',{id});
   await post('/gsi',{map:{matchid:'124',game_state:'DOTA_GAMERULES_STATE_GAME_IN_PROGRESS',clock_time:10},league:{radiant:{name:'新天辉'},dire:{name:'新夜魇'}}});
   state=await (await fetch(base+'/api/state')).json();assert.equal(state.teams.dire.libraryId,null);assert.equal(state.teams.dire.name,'新夜魇');
-  const html=await(await fetch(base+'/team-library')).text();assert.match(html,/library-preview-radiant/);assert.match(html,/library-preview-dire/);
+  const html=await(await fetch(base+'/team-library')).text();assert.match(html,/比赛记录/);assert.doesNotMatch(html,/赛事资料/);
   const plain=await post('/api/team-library',{name:'无队标战队',displayName:'无队标',logo:null});
   assert.equal(library.get(plain.team.id).logo,null);
   const other=new TeamLibrary();other.import(library.export());assert.equal(other.get(plain.team.id).logo,null);
+});
+
+test('saved logos attach to the detected team across matches and cannot be uploaded to a changed team', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'hud-detected-logos-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const server = createServer(new HudModel(), { logoDir: directory });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const state = async () => (await (await fetch(base + '/api/state')).json()).teams;
+  const feed = (matchid, radiant, dire) => fetch(base + '/gsi', {
+    method: 'POST', body: JSON.stringify({ map: { matchid }, league: { radiant, dire } })
+  });
+  const image = Buffer.from(logo.split(',')[1], 'base64');
+  const upload = key => fetch(base + '/api/detected-logos/radiant', {
+    method: 'POST', headers: { 'X-HUD-Team-Key': key, 'Content-Type': 'image/png' }, body: image
+  });
+  const club = { name: '自动识别队伍', team_id: 123 };
+  await feed('100', club, { name: '对手' });
+  const key = (await state()).radiant.detectedLogoKey;
+  assert.ok(key);
+  assert.equal((await upload(key)).status, 200);
+  const saved = (await state()).radiant.logoUrl;
+  assert.match(saved, /^\/detected-logos\//);
+  assert.deepEqual(Buffer.from(await (await fetch(base + saved)).arrayBuffer()), image);
+  await feed('101', { name: '其他队伍', team_id: 456 }, { ...club, name: '战队新名' });
+  const switched = await state();
+  assert.equal(switched.radiant.logoUrl, null);
+  assert.equal(switched.dire.logoUrl, saved);
+  assert.equal(switched.dire.selectionSource, '自动读取');
+  assert.equal((await upload(key)).status, 400);
 });

@@ -1,4 +1,0 @@
-const stage = document.getElementById('stage');
-function fit() { const scale = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = `scale(${scale})`; stage.style.left = `${(innerWidth - 1920 * scale) / 2}px`; stage.style.top = `${(innerHeight - 1080 * scale) / 2}px`; }
-function apply(settings) { stage.style.opacity = settings.opacity; for (const [name, panel] of Object.entries(settings.panels)) { const frame = document.getElementById(name); frame.style.left = `${panel.x}px`; frame.style.top = `${panel.y}px`; frame.style.transform = `scale(${panel.scale})`; } fit(); }
-window.referee.settings().then(apply); window.referee.onSettings(apply); addEventListener('resize', fit); fit();

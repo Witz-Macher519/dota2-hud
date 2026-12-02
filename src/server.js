@@ -3,9 +3,12 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { HudModel } = require('./model');
 const { MatchLog } = require('./match-log');
+const { DEFAULT_OBSERVER_SETTINGS } = require('./observer-settings');
 const {RefereeSettings,DEFAULTS:REFEREE_DEFAULTS}=require('./referee-settings');
+const { DETAIL_KEYS } = require('../desktop/rules');
 const { TeamLibrary, imageData, MAX_PACKAGE } = require('./team-library');
 
 const dataDir = process.env.COMMUNITY_HUD_DATA_DIR ?? path.join(__dirname, '..', 'data');
@@ -62,12 +65,12 @@ function readImage(req) {
   });
 }
 
-function findLogo(logoDir, side) {
+function findLogo(logoDir, side, route = '/team-logos') {
   for (const extension of LOGO_EXTENSIONS) {
     const file = path.join(logoDir, `${side}.${extension}`);
     if (fs.existsSync(file)) {
       const stat = fs.statSync(file);
-      return { file, extension, url: `/team-logos/${side}.${extension}?v=${Math.floor(stat.mtimeMs)}-${stat.size}` };
+      return { file, extension, url: `${route}/${side}.${extension}?v=${Math.floor(stat.mtimeMs)}-${stat.size}` };
     }
   }
   return null;
@@ -77,14 +80,34 @@ function clearLogo(logoDir, side) {
   for (const extension of LOGO_EXTENSIONS) fs.rmSync(path.join(logoDir, `${side}.${extension}`), { force: true });
 }
 
+function detectedTeamKey(team) {
+  const name = team?.detectedName?.trim().toLowerCase();
+  if (!name || ['天辉', '夜魇', 'radiant', 'dire'].includes(name)) return null;
+  const identity = /^[1-9]\d*$/.test(String(team.teamId)) ? 'id:' + team.teamId : 'name:' + name;
+  return createHash('sha256').update(identity).digest('hex');
+}
+
 function createServer(currentModel = model, {
   logoDir = defaultLogoDir,
   refereeSettings = new RefereeSettings(currentModel === model ? path.join(dataDir, 'referee-settings.json') : null),
   teamLibrary = new TeamLibrary(currentModel === model ? path.join(dataDir, 'team-library.json') : null),
   matchLog = new MatchLog(currentModel === model ? path.join(dataDir, 'match-records.json') : null)
 } = {}) {
+  const hasSponsorImages = ['sponsor-wechat.jpg', 'sponsor-alipay.jpg'].every(file =>
+    fs.existsSync(path.join(publicDir, file)));
+  function controlPage(page) {
+    const sponsor = hasSponsorImages ? ' data-sponsor' : '';
+    return page.replace('<html lang="zh-CN">', '<html lang="zh-CN" data-appearance="' + refereeSettings.get().appearance + '"' + sponsor + '>');
+  }
+  const detailClients = new Set();
+  let detailHeld = false;
+  const detailEvent = () => 'data: ' + (detailHeld ? '1' : '0') + '\n\n';
+
+  const detectedLogoDir = path.join(logoDir, 'detected');
   function snapshot() {
     const state=currentModel.snapshot();
+    const { panels, opacity } = refereeSettings.get();
+    state.hudLayout = { panels, opacity };
     for(const side of ['radiant','dire']) {
       const selected=teamLibrary.selected(side,state.matchId);
       const manual=!!state.teams[side].override || teamLibrary.isManual(side,state.matchId);
@@ -92,7 +115,13 @@ function createServer(currentModel = model, {
       state.teams[side].selectionId=selected?.id??(manual?'manual':'');
       state.teams[side].selectionSource=selected?'手动选择战队库':manual?'手动修正':team?'自动匹配战队库':'自动读取';
       state.teams[side].libraryId=team?.id??null;
-      state.teams[side].logoUrl=team?teamLibrary.logoUrl(team):manual?(findLogo(logoDir,side)?.url??null):null;
+      const key = state.status === 'live' ? detectedTeamKey(state.teams[side]) : null;
+      const stored = key ? findLogo(detectedLogoDir, key, '/detected-logos') : null;
+      state.teams[side].detectedLogoKey = key;
+      state.teams[side].detectedLogoUrl = stored?.url ?? null;
+      state.teams[side].logoUrl = selected ? teamLibrary.logoUrl(selected)
+        : manual ? (findLogo(logoDir, side)?.url ?? null)
+        : stored?.url ?? (team ? teamLibrary.logoUrl(team) : null);
       if(team) Object.assign(state.teams[side],{name:team.name,override:team.name,displayName:team.displayName,abbreviationOverride:team.displayName});
     }
     return state;
@@ -116,20 +145,24 @@ function createServer(currentModel = model, {
         matchLog.observe(payload, snapshot());
         return send(res, 200, { ok: true });
       }
-      if(req.method==='GET'&&route==='/api/referee-settings')return send(res,200,{settings:refereeSettings.get(),defaults:REFEREE_DEFAULTS});
-      if(req.method==='POST'&&route==='/api/referee-settings')return send(res,200,{settings:refereeSettings.update(await readJson(req)),defaults:REFEREE_DEFAULTS});
+      if(req.method==='GET'&&route==='/api/referee-settings')return send(res,200,{settings:refereeSettings.get(),defaults:REFEREE_DEFAULTS,detailKeys:Object.keys(DETAIL_KEYS)});
+      if(req.method==='POST'&&route==='/api/referee-settings')return send(res,200,{settings:refereeSettings.update(await readJson(req)),defaults:REFEREE_DEFAULTS,detailKeys:Object.keys(DETAIL_KEYS)});
       if(req.method==='GET'&&route==='/api/referee-profile')return send(res,200,{refereeId:matchLog.refereeId});
       if(req.method==='POST'&&route==='/api/referee-profile'){matchLog.setRefereeId((await readJson(req)).refereeId);return send(res,200,matchLog.snapshot());}
       if(req.method==='GET' && route==='/api/team-library') return send(res,200,teamLibrary.summary());
       if(req.method==='POST' && route==='/api/team-library') {
-        const team=teamLibrary.upsert(await readJson(req,3*1024*1024)); return send(res,200,{team,...teamLibrary.summary()});
+        const input = await readJson(req,3*1024*1024);
+        const team = teamLibrary.upsert(input);
+        return send(res,200,{team,...teamLibrary.summary()});
       }
       if(req.method==='GET' && route==='/api/team-library/export') {
         res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Content-Disposition':'attachment; filename="team-library.json"'});
         return res.end(JSON.stringify(teamLibrary.export()));
       }
       if(req.method==='POST' && route==='/api/team-library/import') {
-        const count=teamLibrary.import(await readJson(req,MAX_PACKAGE)); return send(res,200,{count,...teamLibrary.summary()});
+        const input = await readJson(req,MAX_PACKAGE);
+        const count = teamLibrary.import(input);
+        return send(res,200,{count,...teamLibrary.summary()});
       }
       const libraryTeam=route.match(/^\/api\/team-library\/team\/([a-f0-9-]+)$/);
       if(libraryTeam && req.method==='GET') return send(res,200,teamLibrary.get(libraryTeam[1]));
@@ -138,10 +171,10 @@ function createServer(currentModel = model, {
       if(assignment && req.method==='POST') {
         const {id}=await readJson(req);
         if(id==='manual') {teamLibrary.manual(assignment[1],currentModel.snapshot().matchId);return send(res,200,snapshot());}
-        const team=id?teamLibrary.get(id):null;
+        if(id) teamLibrary.get(id);
         teamLibrary.assign(assignment[1],id,currentModel.snapshot().matchId);
         if(!id) clearLogo(logoDir,assignment[1]);
-        currentModel.setTeamName(assignment[1],team?.name??''); return send(res,200,snapshot());
+        currentModel.setTeamName(assignment[1],''); return send(res,200,snapshot());
       }
       const libraryLogo=route.match(/^\/library-logos\/([a-f0-9-]+)$/);
       if(req.method==='GET' && libraryLogo) {
@@ -153,6 +186,20 @@ function createServer(currentModel = model, {
       if (req.method === 'POST' && route === '/api/matches') {matchLog.upsert(await readJson(req));return send(res,200,matchLog.snapshot());}
       const singleDelete=route.match(/^\/api\/matches\/([a-f0-9-]+)\/delete$/);
       if(req.method==='POST' && singleDelete) {matchLog.delete(singleDelete[1]);return send(res,200,matchLog.snapshot());}
+      if (route === '/api/observer-settings') {
+        if (req.method === 'GET') return send(res, 200, {
+          settings: currentModel.observerSettings, defaults: DEFAULT_OBSERVER_SETTINGS
+        });
+        if (req.method === 'POST') {
+          const patch = await readJson(req, 16384);
+          if (!patch || typeof patch !== 'object' || Array.isArray(patch) ||
+              Object.keys(patch).some(key => !['pauseMode', 'pauseSeconds', 'bpColumns', 'stages'].includes(key))) {
+            throw new Error('观战设置格式不正确');
+          }
+          currentModel.setObserverSettings({ ...currentModel.observerSettings, ...patch });
+          return send(res, 200, { settings: currentModel.observerSettings });
+        }
+      }
       if (req.method === 'POST' && route === '/api/settings') {
         currentModel.setEventTitle((await readJson(req)).eventTitle);
         return send(res, 200, { eventTitle: currentModel.eventTitle });
@@ -177,6 +224,29 @@ function createServer(currentModel = model, {
         teamLibrary.manual(teamAbbreviationSetting[1],currentModel.snapshot().matchId);
         return send(res, 200, currentModel.snapshot().teams[teamAbbreviationSetting[1]]);
       }
+      const detectedUpload = route.match(/^\/api\/detected-logos\/(radiant|dire)$/);
+      if (detectedUpload && req.method === 'POST') {
+        const { bytes, extension } = await readImage(req);
+        const current = currentModel.snapshot();
+        const key = current.status === 'live' ? detectedTeamKey(current.teams[detectedUpload[1]]) : null;
+        if (!key || req.headers['x-hud-team-key'] !== key) {
+          throw new Error('已识别的战队发生变化，请确认队名后重新上传');
+        }
+        fs.mkdirSync(detectedLogoDir, { recursive: true });
+        const staging = path.join(detectedLogoDir, key + '.upload');
+        fs.writeFileSync(staging, bytes);
+        fs.renameSync(staging, path.join(detectedLogoDir, key + '.' + extension));
+        for (const other of LOGO_EXTENSIONS) {
+          if (other !== extension) fs.rmSync(path.join(detectedLogoDir, key + '.' + other), { force: true });
+        }
+        return send(res, 200, { logoUrl: findLogo(detectedLogoDir, key, '/detected-logos').url });
+      }
+      const detectedImage = route.match(/^\/detected-logos\/([a-f0-9]{64})\.(png|webp|jpg)$/);
+      if (detectedImage && req.method === 'GET') {
+        const file = findLogo(detectedLogoDir, detectedImage[1], '/detected-logos');
+        if (!file || file.extension !== detectedImage[2]) return send(res, 404, { error: '队标未找到' });
+        return send(res, 200, fs.readFileSync(file.file), file.extension === 'jpg' ? 'image/jpeg' : 'image/' + file.extension);
+      }
       const logoSetting = route.match(/^\/api\/team-logos\/(radiant|dire)$/);
       if (req.method === 'POST' && logoSetting) {
         const { bytes, extension } = await readImage(req);
@@ -193,13 +263,27 @@ function createServer(currentModel = model, {
         clearLogo(logoDir, logoSetting[1]);
         return send(res, 200, { logoUrl: null });
       }
+      if (req.method === 'GET' && route === '/api/detail-panel') {
+        if (req.headers['sec-fetch-site'] === 'cross-site' ||
+            (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host)) {
+          return send(res, 403, { error: '只允许本机 HUD 读取详情面板状态' });
+        }
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+        detailClients.add(res);
+        res.on('close', () => detailClients.delete(res));
+        return res.write(detailEvent());
+      }
       if (req.method === 'GET' && route === '/api/state') {
         const state = snapshot();
         if(url.searchParams.has('library')) {
           const team=teamLibrary.get(url.searchParams.get('library'));
           for(const side of ['radiant','dire']) Object.assign(state.teams[side],{name:team.name,displayName:team.displayName,logoUrl:teamLibrary.logoUrl(team)});
-          state.winProbability.officialRaw=null; state.pause.active=false;
-            if (url.searchParams.get('preview') === '1') {
+          const isPreview = url.searchParams.get('preview') === '1';
+          if (!isPreview || !state.previewMatchActive) {
+            state.winProbability.officialRaw = null;
+            state.pause.active = false;
+          }
+          if (isPreview && !state.previewMatchActive) {
               state.winProbability.officialRaw = 62.5;
               state.pause.active = true;
               state.pause.assignedSide = url.searchParams.get('side') === 'dire' ? 'dire' : 'radiant';
@@ -215,29 +299,67 @@ function createServer(currentModel = model, {
         return send(res, 200, fs.readFileSync(current.file),
           current.extension === 'jpg' ? 'image/jpeg' : `image/${current.extension}`);
       }
-      const portrait = route.match(/^\/(heroes|hero-icons)\/([a-z_]+)\.png$/);
+      const portrait = route.match(/^\/(heroes|hero-icons|items|upgrade-icons)\/([a-z0-9_-]+)\.png$/);
       if (req.method === 'GET' && portrait) {
         const file = path.join(publicDir, portrait[1], `${portrait[2]}.png`);
         if (!fs.existsSync(file)) return send(res, 404, { error: 'Portrait not found' });
         return send(res, 200, fs.readFileSync(file), 'image/png');
       }
-      const pages = { '/desktop/control': 'desktop-control.html', '/': 'desktop-control.html', '/control': 'desktop-control.html', '/hud': 'hud.html',
-        '/referee-records':'referee-records.html','/referee-control.js':'referee-control.js','/referee-control.css':'referee-control.css','/hud-preview.js':'hud-preview.js',
-        '/team-library':'team-library.html','/team-library.js':'team-library.js','/team-picker.js':'team-picker.js',
+      if (req.method === 'GET' && ['/layout', '/overlay', '/team-preview'].includes(route)) {
+        const file = { '/layout': 'hud-layout.html', '/overlay': 'hud-overlay.html', '/team-preview': 'team-preview.html' }[route];
+        const template = fs.readFileSync(path.join(publicDir, file), 'utf8');
+        const scene = fs.readFileSync(path.join(publicDir, 'hud-scene.html'), 'utf8');
+        const page = template.replace('<!-- HUD_SCENE -->', () => scene);
+        return send(res, 200, route === '/layout' ? controlPage(page) : page, 'text/html; charset=utf-8');
+      }
+      if (req.method === 'GET' && route === '/layout-reference.png') {
+        const file = path.join(publicDir, 'layout-reference.png');
+        if (!fs.existsSync(file)) return send(res, 404, { error: '没有布局参照图' });
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' });
+        return res.end(fs.readFileSync(file));
+      }
+      if (req.method === 'GET' && route === '/settings') {
+        const page = fs.readFileSync(path.join(publicDir, 'settings.html'), 'utf8')
+          .replace('{{HUD_VERSION}}', require('../package.json').version);
+        return send(res, 200, controlPage(page), 'text/html; charset=utf-8');
+      }
+      if (req.method === 'GET' && ['/sponsor-wechat.jpg', '/sponsor-alipay.jpg', '/hud-nav-icons.svg'].includes(route)) {
+        const file = path.join(publicDir, route.slice(1));
+        if (!fs.existsSync(file)) return send(res, 404, { error: '素材未找到' });
+        return send(res, 200, fs.readFileSync(file), route.endsWith('.svg') ? 'image/svg+xml' : 'image/jpeg');
+      }
+      const pages = {
+        ...(hasSponsorImages ? { '/sponsor': 'sponsor.html' } : {}),
+        '/appearance.css':'appearance.css','/control-theme.css':'control-theme.css','/control-shell.js':'control-shell.js','/ui-settings.js':'ui-settings.js',
+        '/roshan.js':'roshan.js','/detail-panel.js':'detail-panel.js','/detail-panel.css':'detail-panel.css',
+        '/hud-scene.js':'hud-scene.js','/hud-scene.css':'hud-scene.css','/hud-layout.js':'hud-layout.js', '/desktop/control': 'desktop-control.html', '/': 'desktop-control.html', '/control': 'desktop-control.html', '/hud': 'hud.html',
+        '/match-records':'referee-records.html','/referee-records':'referee-records.html','/events':'referee-records.html','/team-library':'referee-records.html','/match-records.css':'match-records.css','/referee-control.js':'referee-control.js','/referee-control.css':'referee-control.css','/hud-preview.js':'hud-preview.js',
+        '/teams':'field-teams.html','/field-teams.js':'field-teams.js','/team-picker.js':'team-picker.js',
         '/win-probability': 'win-probability.html',
         '/pause-timer': 'pause-timer.html',
         '/teams/radiant': 'team-radiant.html', '/teams/dire': 'team-dire.html',
-        '/control-lists.js':'control-lists.js', '/app.js': 'app.js', '/matches.js':'matches.js', '/style.css': 'style.css' };
+        '/control-lists.js':'control-lists.js', '/app.js': 'app.js', '/observer-controls.js': 'observer-controls.js', '/matches.js':'matches.js', '/style.css': 'style.css' };
       if (req.method === 'GET' && Object.hasOwn(pages, route)) {
         const file = pages[route];
         const type = file.endsWith('.js') ? 'text/javascript; charset=utf-8' : file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8';
-        return send(res, 200, fs.readFileSync(path.join(publicDir, file), 'utf8'), type);
+        const content = fs.readFileSync(path.join(publicDir, file), 'utf8');
+        return send(res, 200, type.startsWith('text/html') && content.includes('/control-theme.css') ? controlPage(content) : content, type);
       }
       return send(res, 404, { error: 'Not found' });
     } catch (error) {
       return send(res, 400, { error: error.message });
     }
   });
+  server.setDetailHeld = held => {
+    if (held === detailHeld) return;
+    detailHeld = held;
+    for (const response of detailClients) {
+      if (!response.write(detailEvent())) response.destroy();
+    }
+  };
+  server.closeDetailClients = () => {
+    for (const response of detailClients) response.end();
+  };
   return server;
 }
 

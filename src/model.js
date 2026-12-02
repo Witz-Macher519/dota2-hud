@@ -2,9 +2,16 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const heroNames = require('../config/hero-names-zh.json');
+const { RoshanTracker } = require('./roshan');
+const { GlyphTracker } = require('./glyph');
+const { DEFAULT_OBSERVER_SETTINGS, validateObserverSettings } = require('./observer-settings');
 
 const TEAMS = { team2: 'Radiant', team3: 'Dire' };
 const PAUSE_LIMIT_MS = 15 * 60 * 1000;
+const ECONOMY_WINDOW_SECONDS = 300;
+const ECONOMY_BASELINE_TOLERANCE = 2;
+const ECONOMY_MAX_CLOCK_GAP = 5;
 const PAUSE_CHAT_TYPES = new Set([34, 38]);
 const numberOrNull = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
 // Cumulative XP to reach levels 1–30, derived from Valve's 7.42 per-level table.
@@ -30,6 +37,20 @@ function buybackState(gold, cost, cooldownEnd, gameTime) {
   return { available: null, cooldown, deficit };
 }
 
+function economyPlayerKey(player) {
+  return JSON.stringify([player.id, player.steamId, player.accountId, player.hero]);
+}
+
+function itemName(item) {
+  const name = item?.name;
+  return typeof name === 'string' && /^item_[a-z0-9_]+$/.test(name) && name !== 'item_empty' ? name.slice(5) : null;
+}
+
+function inventorySlots(inventory) {
+  if (!inventory || typeof inventory !== 'object') return null;
+  return Array.from({ length: 9 }, (_, index) => itemName(inventory['slot' + index]));
+}
+
 function extractPlayers(payload) {
   const result = [];
   const gameTime = numberOrNull(payload.map?.game_time);
@@ -40,6 +61,8 @@ function extractPlayers(payload) {
     for (const [playerKey, player] of Object.entries(teamPlayers)) {
       if (!/^player\d+$/.test(playerKey) || !player || typeof player !== 'object') continue;
       const hero = teamHeroes?.[playerKey] ?? {};
+      const heroKey = typeof hero.name === 'string' ? hero.name.replace(/^npc_dota_hero_/, '').replaceAll('_', ' ') : null;
+      const items = payload.items?.[teamKey]?.[playerKey];
       const gold = numberOrNull(player.gold) ?? (
         numberOrNull(player.gold_reliable) !== null && numberOrNull(player.gold_unreliable) !== null
           ? player.gold_reliable + player.gold_unreliable : null);
@@ -60,7 +83,8 @@ function extractPlayers(payload) {
         accountId: player.accountid === undefined || player.accountid === null ? null : String(player.accountid),
         selectedUnit: hero.selected_unit === true,
         killList: player.kill_list ?? null,
-        hero: typeof hero.name === 'string' ? hero.name.replace(/^npc_dota_hero_/, '').replaceAll('_', ' ') : null,
+        hero: heroKey,
+        heroName: Object.hasOwn(heroNames, heroKey) ? heroNames[heroKey] : null,
         level,
         xp,
         xpProgress: levelXpProgress(level, xp),
@@ -71,6 +95,10 @@ function extractPlayers(payload) {
         denies: numberOrNull(player.denies),
         netWorth: numberOrNull(player.net_worth),
         gold,
+        inventory: inventorySlots(items),
+        neutralItem: items?.neutral0 == null ? undefined : itemName(items.neutral0),
+        scepter: typeof hero.aghanims_scepter === 'boolean' ? hero.aghanims_scepter : null,
+        shard: typeof hero.aghanims_shard === 'boolean' ? hero.aghanims_shard : null,
         buybackCost,
         buybackCooldown,
         buyback: buybackState(gold, buybackCost, buybackCooldown, gameTime)
@@ -265,7 +293,12 @@ class HudModel {
     this.lastGameTime = null;
     this.lastSelectedHero = null;
     this.settingsPath = settingsPath;
-    this.eventTitle = 'ZM电竞';
+    this.eventTitle = 'XX杯小组赛 天辉V夜魇';
+    this.roshanTracker = new RoshanTracker();
+    this.glyphTracker = new GlyphTracker();
+    this.economySamples = new Map();
+    this.economyClock = null;
+    this.observerSettings = structuredClone(DEFAULT_OBSERVER_SETTINGS);
     this.teamNameOverrides = { radiant: '', dire: '' };
     this.teamNameOverrideMatches = { radiant: null, dire: null };
     this.teamAbbreviations = {};
@@ -286,6 +319,10 @@ class HudModel {
     if (settingsPath) {
       try {
         const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+        if (saved.observerSettings) {
+          try { this.observerSettings = validateObserverSettings(saved.observerSettings); }
+          catch { /* Keep defaults if the saved observer settings are invalid. */ }
+        }
         if (typeof saved.eventTitle === 'string' && saved.eventTitle.trim()) this.eventTitle = saved.eventTitle;
         for (const side of Object.keys(TEAM_SIDES)) {
           const override = saved.teamNameOverrides?.[side];
@@ -361,8 +398,8 @@ class HudModel {
     }
   }
 
-  processRawEvents(payload, now) {
-    for (const record of rawEventRecords(payload)) {
+  processRawEvents(payload, now, records) {
+    for (const record of records) {
       const fingerprint = stableJson(record.event);
       if (this.pauseEventFingerprints.has(fingerprint)) continue;
       this.pauseEventFingerprints.add(fingerprint);
@@ -450,15 +487,61 @@ class HudModel {
     this.saveSettings();
   }
 
+  setObserverSettings(input) {
+    const previous = this.observerSettings;
+    this.observerSettings = validateObserverSettings(input);
+    try { this.saveSettings(); }
+    catch (error) {
+      this.observerSettings = previous;
+      throw error;
+    }
+  }
+
   saveSettings() {
     if (!this.settingsPath) return;
     fs.mkdirSync(path.dirname(this.settingsPath), { recursive: true });
     const staging = `${this.settingsPath}.tmp`;
     fs.writeFileSync(staging, JSON.stringify({ eventTitle: this.eventTitle,
+      observerSettings: this.observerSettings,
       teamNameOverrides: this.teamNameOverrides,
       teamNameOverrideMatches: this.teamNameOverrideMatches,
       teamAbbreviations: this.teamAbbreviations }), 'utf8');
     fs.renameSync(staging, this.settingsPath);
+  }
+
+  sampleEconomy(clockTime, players, matchChanged) {
+    if (clockTime === null || clockTime < 0 || matchChanged ||
+        (this.economyClock !== null &&
+          (clockTime < this.economyClock || clockTime - this.economyClock > ECONOMY_MAX_CLOCK_GAP))) {
+      this.economySamples.clear();
+    }
+    this.economyClock = clockTime;
+    if (clockTime === null || clockTime < 0) return;
+
+    const second = Math.floor(clockTime);
+    const oldest = second - ECONOMY_WINDOW_SECONDS - ECONOMY_BASELINE_TOLERANCE;
+    for (const time of this.economySamples.keys()) {
+      if (time >= oldest) break;
+      this.economySamples.delete(time);
+    }
+    if (this.economySamples.has(second)) return;
+
+    const sample = new Map();
+    for (const player of players) {
+      if (player.netWorth !== null) sample.set(economyPlayerKey(player), player.netWorth);
+    }
+    this.economySamples.set(second, sample);
+  }
+
+  economyChange(player, clockTime) {
+    if (clockTime === null || clockTime < ECONOMY_WINDOW_SECONDS || player.netWorth === null) return null;
+    const target = Math.floor(clockTime) - ECONOMY_WINDOW_SECONDS;
+    const key = economyPlayerKey(player);
+    for (let time = target; time >= target - ECONOMY_BASELINE_TOLERANCE; time--) {
+      const baseline = this.economySamples.get(time)?.get(key);
+      if (baseline !== undefined) return player.netWorth - baseline;
+    }
+    return null;
   }
 
   ingest(payload, now = Date.now()) {
@@ -492,36 +575,61 @@ class HudModel {
     if (teamSettingsChanged) this.saveSettings();
     this.payload = payload;
     this.receivedAt = now;
+    const economyMatchChanged = this.matchId !== matchId;
     this.matchId = matchId;
     this.lastGameTime = gameTime;
     const paused = typeof payload.map?.paused === 'boolean' ? payload.map.paused : null;
     if (paused === true && this.lastPaused !== true) this.beginPause(now);
-    this.processRawEvents(payload, now);
+    const records = rawEventRecords(payload);
+    this.processRawEvents(payload, now, records);
     if (paused === false && this.lastPaused === true) this.finishPause(now);
     if (paused !== null) this.lastPaused = paused;
     const currentPlayers = extractPlayers(payload);
+    const map = payload.map;
+    const events = records.map(record => record.event);
+    this.sampleEconomy(numberOrNull(map?.clock_time), currentPlayers, economyMatchChanged);
+    if (map?.game_state === 'DOTA_GAMERULES_STATE_GAME_IN_PROGRESS') {
+      this.roshanTracker.observe(payload, currentPlayers, events,
+        economyMatchChanged, now, this.lastPaused === true);
+    } else {
+      this.roshanTracker.reset();
+    }
+    if (['DOTA_GAMERULES_STATE_PRE_GAME', 'DOTA_GAMERULES_STATE_GAME_IN_PROGRESS'].includes(map?.game_state)) {
+      this.glyphTracker.observe(map, events, now, this.lastPaused === true, economyMatchChanged);
+    } else {
+      this.glyphTracker.reset();
+    }
     const selected = currentPlayers.find(player => player.selectedUnit && player.hero);
     if (selected) this.lastSelectedHero = selectedHeroView(selected, currentPlayers);
   }
 
   snapshot(now = Date.now()) {
-    const players = extractPlayers(this.payload ?? {});
+    const clockTime = numberOrNull(this.payload?.map?.clock_time);
+    const players = extractPlayers(this.payload ?? {}).map(player => ({
+      ...player, netWorthChange5m: this.economyChange(player, clockTime)
+    }));
     const officialRadiant = officialRadiantWinProbability(this.payload);
     const pauseElapsedMs = this.pauseActive && this.pauseStartedAt !== null ? Math.max(0, now - this.pauseStartedAt) : 0;
     const pauseRemainingMs = { ...this.pauseRemainingMs };
     if (this.pauseActive && this.pauseAssignedSide) pauseRemainingMs[this.pauseAssignedSide] -= pauseElapsedMs;
     const status = this.receivedAt === null ? 'waiting' : now - this.receivedAt > 15000 ? 'stale' : 'live';
     const gameState = this.payload?.map?.game_state ?? null;
-    const clockTime = numberOrNull(this.payload?.map?.clock_time);
     // Match IDs may be zero in local lobbies; use the current map and observer data instead.
     const matchVisible = status === 'live' && Number.isFinite(clockTime)
       && ['DOTA_GAMERULES_STATE_PRE_GAME', 'DOTA_GAMERULES_STATE_GAME_IN_PROGRESS'].includes(gameState)
       && players.some(player => player.team === 'Radiant')
       && players.some(player => player.team === 'Dire');
+    const inDraft = ['DOTA_GAMERULES_STATE_HERO_SELECTION', 'DOTA_GAMERULES_STATE_STRATEGY_TIME',
+      'DOTA_GAMERULES_STATE_TEAM_SHOWCASE', 'DOTA_GAMERULES_STATE_PRE_GAME'].includes(gameState);
     return {
       status,
       gameState,
+      previewMatchActive: status === 'live' && (inDraft || gameState === 'DOTA_GAMERULES_STATE_GAME_IN_PROGRESS'),
       matchVisible,
+      roshan: matchVisible ? this.roshanTracker.snapshot(now) : null,
+      glyphs: matchVisible ? this.glyphTracker.snapshot(now) : null,
+      battleDataVisible: status === 'live' && inDraft && players.length > 0 && this.observerSettings.bpColumns.length > 0,
+      observerSettings: this.observerSettings,
       eventTitle: this.eventTitle,
       teams: Object.fromEntries(Object.keys(TEAM_SIDES).map(side => {
         const detected = detectedTeamName(this.payload, side);
@@ -538,6 +646,8 @@ class HudModel {
       matchId: this.matchId,
       pause: {
         limitMs: PAUSE_LIMIT_MS,
+        mode: this.observerSettings.pauseMode,
+        countdownMs: Math.max(0, this.observerSettings.pauseSeconds * 1000 - pauseElapsedMs),
         active: this.pauseActive,
         startedAt: this.pauseStartedAt,
         elapsedMs: pauseElapsedMs,

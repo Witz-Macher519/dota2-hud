@@ -23,7 +23,7 @@ test('observer-shaped payload maps ten players and sorts by net worth', () => {
   const model = new HudModel();
   model.ingest(sample(0));
   const state = model.snapshot();
-  assert.equal(state.eventTitle, 'ZM电竞');
+  assert.equal(state.eventTitle, 'XX杯小组赛 天辉V夜魇');
   assert.equal(state.players.length, 10);
   assert.equal(state.players[0].id, 'team3:player9');
   assert.equal(state.players[0].level, 10);
@@ -452,12 +452,12 @@ test('HTTP accepts GSI JSON and serves HUD state', async () => {
     const pauseAssign = await fetch(`${base}/api/pause/assign`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ side: 'radiant' }) });
     assert.equal(pauseAssign.status, 400);
     assert.equal((await fetch(`${base}/api/pause/reset`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 200);
-    const portrait = await fetch(`${base}/heroes/axe.png`);
-    assert.equal(portrait.status, 200);
-    assert.equal(portrait.headers.get('content-type'), 'image/png');
-    const icon = await fetch(`${base}/hero-icons/axe.png`);
-    assert.equal(icon.status, 200);
-    assert.equal(icon.headers.get('content-type'), 'image/png');
+    for (const asset of ['heroes/axe.png', 'hero-icons/axe.png']) {
+      const exists = fs.existsSync(path.join(__dirname, '../public', asset));
+      const response = await fetch(`${base}/${asset}`);
+      assert.equal(response.status, exists ? 200 : 404);
+      if (exists) assert.equal(response.headers.get('content-type'), 'image/png');
+    }
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
@@ -477,7 +477,7 @@ test('separate team pages serve uploaded logos and reject unsupported files', as
     assert.equal((await (await fetch(`${base}/api/state`)).json()).teams.radiant.displayName, 'FM');
     const bad = await fetch(`${base}/api/team-logos/radiant`, { method: 'POST', body: '<svg></svg>' });
     assert.equal(bad.status, 400);
-    const png = fs.readFileSync(path.join(__dirname, '..', 'public', 'heroes', 'axe.png'));
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aH1sAAAAASUVORK5CYII=', 'base64');
     const uploaded = await fetch(`${base}/api/team-logos/radiant`, { method: 'POST', body: png });
     assert.equal(uploaded.status, 200);
     const state = await (await fetch(`${base}/api/state`)).json();
@@ -492,4 +492,118 @@ test('separate team pages serve uploaded logos and reject unsupported files', as
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('five-minute net worth uses observed match time and discards history after a seek or new match', () => {
+  const model = new HudModel();
+  const value = () => model.snapshot().players.find(player => player.id === 'team2:player0')?.netWorthChange5m;
+  for (let second = 120; second < 420; second += 5) model.ingest(sample(second, second));
+  assert.equal(value(), null, 'joining a match does not invent earlier economy');
+  model.ingest(sample(420, 620));
+  assert.equal(value(), 500);
+  model.ingest(sample(425, 20));
+  assert.equal(value(), -105, 'net worth can decrease');
+  model.ingest(sample(800, 900));
+  assert.equal(value(), null, 'a forward seek discards old history');
+  for (let second = 805; second <= 1100; second += 5) model.ingest(sample(second, second + 100));
+  assert.equal(value(), 300);
+  model.ingest(sample(1095, 1200));
+  assert.equal(value(), null, 'a rewind also discards old history');
+  for (let second = 1100; second <= 1395; second += 5) model.ingest(sample(second, second + 100));
+  assert.equal(value(), 295);
+  const next = sample(1400, 1500);
+  next.map.matchid = 'another-match';
+  model.ingest(next);
+  assert.equal(value(), null, 'a new match cannot reuse the previous match baseline');
+});
+
+test('Glyph events track team charges, cooldowns, pauses, duplicate events and replay jumps', () => {
+  const model = new HudModel();
+  const event = (side, clock) => ({
+    event_type: 'generic_event', game_time: clock + 600,
+    data: JSON.stringify({ type: 'CHAT_MESSAGE_GLYPH_USED', playerid1: side })
+  });
+  function ingest(clock, receivedAt, events = [], paused = false) {
+    const payload = sample(clock + 600);
+    Object.assign(payload.map, { clock_time: clock, game_state: 'DOTA_GAMERULES_STATE_GAME_IN_PROGRESS', paused });
+    model.ingest({ ...payload, events }, receivedAt);
+    return model.snapshot(receivedAt).glyphs;
+  }
+  const full = { charges: 2, available: true, remaining: null };
+  assert.deepEqual(ingest(0, 0), { radiant: full, dire: full });
+  const first = event(2, 2);
+  assert.deepEqual(ingest(2, 2000, [first]).radiant, { charges: 1, available: false, remaining: 7 });
+  assert.deepEqual(model.snapshot(4000).glyphs.radiant, { charges: 1, available: false, remaining: 5 });
+  ingest(4, 4000, [first], true);
+  assert.equal(model.snapshot(8000).glyphs.radiant.remaining, 5);
+  assert.deepEqual(ingest(9, 13000).radiant, { charges: 1, available: true, remaining: 353 });
+  assert.deepEqual(ingest(10, 14000, [first, event(2, 10)]), {
+    radiant: { charges: 0, available: false, remaining: 352 }, dire: full
+  });
+  for (let clock = 11; clock <= 722; clock++) {
+    ingest(clock, clock * 1000 + 4000);
+    if (clock === 362) assert.deepEqual(model.snapshot(clock * 1000 + 4000).glyphs.radiant,
+      { charges: 1, available: true, remaining: 360 });
+  }
+  assert.deepEqual(model.snapshot(726000).glyphs.radiant, full);
+  assert.deepEqual(ingest(415, 727000).radiant, { charges: null, available: false, remaining: null });
+  assert.equal(model.snapshot(743000).glyphs, null);
+  assert.deepEqual(ingest(0, 744000), { radiant: full, dire: full });
+});
+
+test('Roshan hides while alive, uses the holder team even when the other team killed Roshan, then shows the recorded respawn phase', () => {
+  const model = new HudModel();
+  const base = {
+    map: { matchid: '1', game_state: 'DOTA_GAMERULES_STATE_GAME_IN_PROGRESS', clock_time: 100, game_time: 100 },
+    player: { team2: { player0: {} }, team3: { player5: {} } },
+    hero: { team2: { player0: { name: 'npc_dota_hero_axe' } }, team3: { player5: { name: 'npc_dota_hero_lina' } } }
+  };
+  let receivedAt = 1000;
+  function ingest(gameTime, phase, remaining, items, events, paused = false, intervalMs = 1000) {
+    receivedAt += intervalMs;
+    model.ingest({ ...base, map: { ...base.map, game_time: gameTime, roshan_state: phase,
+      roshan_state_end_seconds: remaining, paused }, items, events }, receivedAt);
+    return model.snapshot(receivedAt).roshan;
+  }
+
+  assert.equal(ingest(100, 'alive', 0), null);
+  const hold = { team3: { player5: { slot0: { name: 'item_aegis' } } } };
+  const kill = { event_type: 'roshan_killed', killed_by_team: 2, game_time: 103 };
+  const pickup = { event_type: 'aegis_picked_up', player_id: 5, game_time: 106 };
+  assert.deepEqual(ingest(108, 'respawn_base', 475, hold, [kill, pickup]),
+    { kind: 'aegis', side: 'dire', hero: 'lina', name: '莉娜', remaining: 298 });
+  assert.equal(model.snapshot(receivedAt + 1000).roshan.remaining, 297);
+  assert.deepEqual(ingest(109, 'respawn_base', 474, hold),
+    { kind: 'aegis', side: 'dire', hero: 'lina', name: '莉娜', remaining: 297 });
+  assert.deepEqual(ingest(110, 'respawn_base', 473),
+    { kind: 'respawn', phase: 'base', remaining: 473 });
+  assert.deepEqual(ingest(590, 'respawn_variable', 173),
+    { kind: 'respawn', phase: 'variable', remaining: 173 });
+  assert.equal(model.snapshot(receivedAt + 1000).roshan.remaining, 172);
+  assert.equal(model.snapshot(receivedAt + 2000).roshan.remaining, 171);
+  assert.equal(ingest(592, 'respawn_variable', 171, null, null, false, 2200).remaining, 170.8);
+  assert.equal(ingest(593, 'respawn_variable', 170, null, null, true).remaining, 170);
+  assert.equal(model.snapshot(receivedAt + 3000).roshan.remaining, 170);
+  assert.equal(ingest(593, 'respawn_variable', 170, null, null, false, 4000).remaining, 170);
+  assert.equal(model.snapshot(receivedAt + 1000).roshan.remaining, 169);
+  assert.equal(ingest(760, 'respawn_variable', 3).remaining, 3);
+  assert.equal(model.snapshot(receivedAt + 3000).roshan.remaining, 0);
+  assert.deepEqual(ingest(763, 'alive', 0, null, null, false, 3000), { kind: 'revived', elapsedMs: 0 });
+  assert.deepEqual(ingest(764, 'alive', 0), { kind: 'revived', elapsedMs: 1000 });
+  assert.deepEqual(model.snapshot(receivedAt + 4499).roshan, { kind: 'revived', elapsedMs: 5499 });
+  assert.equal(model.snapshot(receivedAt + 4500).roshan, null);
+  assert.deepEqual(ingest(120, 'respawn_base', 462, hold),
+    { kind: 'aegis', side: 'dire', hero: 'lina', name: '莉娜', remaining: null });
+  const radiantHold = { team2: { player0: { slot0: { name: 'item_aegis' } } } };
+  assert.deepEqual(ingest(80, 'respawn_base', 472, radiantHold),
+    { kind: 'aegis', side: 'radiant', hero: 'axe', name: '斧王', remaining: null });
+
+  const empty = { team3: { player5: { slot0: { name: 'empty' } } } };
+  ingest(200, 'respawn_base', 470, empty, [{ ...pickup, game_time: 200 }]);
+  assert.equal(ingest(202, 'respawn_base', 468, hold).remaining, 298,
+    'a pickup packet can precede its inventory update');
+  ingest(300, 'respawn_base', 470, empty);
+  assert.equal(ingest(302, 'respawn_base', 468, hold).remaining, 300);
+  assert.equal(ingest(303, 'respawn_base', 467, hold, [{ ...pickup, game_time: 300 }]).remaining, 297,
+    'a confirmed pickup replaces a later inventory estimate');
 });

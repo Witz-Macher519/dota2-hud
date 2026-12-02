@@ -1,1 +1,43 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>dota2观战hud · 社区版</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; frame-src http://127.0.0.1:31985"><link rel="stylesheet" href="settings.css"></head><body><header class="app-header"><div class="app-brand"><strong>dota2观战hud <span class="app-version">v0.1.0</span></strong><small class="app-watermark">by 拾肆丶 · 社区版</small></div><nav aria-label="控制台页面"><button id="tab-control" type="button" aria-selected="true">HUD 控制台</button><button id="tab-records" type="button" aria-selected="false">比赛记录</button><button id="tab-library" type="button" aria-selected="false">战队资料库</button></nav></header><main class="workspace"><section id="control-pane"><iframe id="director" title="HUD 控制台" allow="clipboard-write"></iframe></section><section id="records-pane" hidden><iframe id="records-frame" title="比赛记录" allow="clipboard-write"></iframe></section><section id="library-pane" hidden><iframe id="library-frame" title="战队资料库"></iframe></section></main><script src="settings.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Dota 2 观战 HUD · 社区版</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; frame-src http://127.0.0.1:31985">
+  <link rel="stylesheet" href="../public/appearance.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header class="window-bar">
+    <div class="app-brand"><strong>Dota 2 观战 HUD</strong><small>社区版</small></div>
+    <div class="window-actions" aria-label="窗口控制">
+      <button type="button" class="window-minimize" data-window-action="minimize" aria-label="最小化" title="最小化"></button>
+      <button type="button" class="window-maximize" data-window-action="maximize" aria-label="最大化" title="最大化"></button>
+      <button type="button" class="window-close" data-window-action="close" aria-label="关闭窗口" title="关闭窗口"></button>
+    </div>
+  </header>
+  <div class="app-content">
+  <aside class="app-header">
+    <nav aria-label="控制台页面">
+      <div class="nav-primary">
+      <button id="tab-control" type="button" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16v-3m5 3V7m5 9v-5"/></svg><span>战场数据</span></button>
+      <button id="tab-library" type="button" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-4-4"/><circle cx="9" cy="7" r="4"/><path d="M16 3a4 4 0 0 1 0 8"/></svg><span>场上队伍</span></button>
+      <button id="tab-records" type="button" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16M8 14h3m-3 3h6"/></svg><span>比赛记录</span></button>
+      <button id="tab-layout" type="button" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18m-11 0v11"/></svg><span>HUD 布局</span></button>
+      <button id="tab-settings" type="button" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l.5 2.6 2.1 1.2 2.5-.8 2 3.5-2 1.8v2.4l2 1.8-2 3.5-2.5-.8-2.1 1.2L14 22h-4l-.5-2.6-2.1-1.2-2.5.8-2-3.5 2-1.8v-2.4l-2-1.8 2-3.5 2.5.8 2.1-1.2L10 3Z"/><circle cx="12" cy="12.5" r="2.8"/></svg><span>设置</span></button>
+      <button id="tab-sponsor" type="button" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 5.6a5.2 5.2 0 0 0-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 0 0-7.4 7.4L12 22l8.8-9a5.2 5.2 0 0 0 0-7.4Z"/></svg><span>赞助作者</span></button>
+      </div>
+    </nav>
+  </aside>
+  <main class="workspace">
+    <section id="control-pane"><iframe id="director" title="战场数据" allow="clipboard-write"></iframe></section>
+    <section id="library-pane" hidden><iframe id="library-frame" title="场上队伍"></iframe></section>
+    <section id="records-pane" hidden><iframe id="records-frame" title="比赛记录" allow="clipboard-write"></iframe></section>
+    <section id="layout-pane" hidden><iframe id="layout-frame" title="HUD 布局" allow="clipboard-write"></iframe></section>
+    <section id="settings-pane" hidden><iframe id="settings-frame" title="设置"></iframe></section>
+    <section id="sponsor-pane" hidden><iframe id="sponsor-frame" title="赞助作者"></iframe></section>
+  </main>
+  </div>
+  <script src="settings.js"></script>
+</body>
+</html>

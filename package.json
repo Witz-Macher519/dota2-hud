@@ -1,8 +1,10 @@
 {
   "name": "dota2-community-hud",
-  "version": "0.1.0",
+  "version": "0.1.21",
   "private": true,
   "description": "Dota 2 中文社区观战 HUD",
+  "author": "拾肆丶",
+  "license": "MIT",
   "main": "desktop/main.js",
   "engines": { "node": ">=20" },
   "scripts": {

@@ -24,7 +24,8 @@
       const responses=await Promise.all([fetch('/api/team-library'),globalThis.hudState?null:fetch('/api/state')]);
       if(responses.some(response=>response && !response.ok)) throw new Error();
       const [library,state]=await Promise.all([responses[0].json(),responses[1]?responses[1].json():globalThis.hudState]);
-      const changed=revision!==library.revision;
+      const key=JSON.stringify([library.pack,library.revision]);
+      const changed=revision!==key;
       for(const control of controls) {
         const select=control.querySelector('select');
         if(document.activeElement===select || select.dataset.dirty) continue;
@@ -34,7 +35,7 @@
         }
         select.value=state.teams?.[control.dataset.side]?.selectionId||'';
       }
-      if(!controls.some(control=>document.activeElement===control.querySelector('select') || control.querySelector('select').dataset.dirty)) revision=library.revision;
+      if(!controls.some(control=>document.activeElement===control.querySelector('select') || control.querySelector('select').dataset.dirty)) revision=key;
     } catch {} finally {pending=false;}
   }
   update();setInterval(update,2000);

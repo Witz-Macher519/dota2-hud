@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HUD 布局</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/referee-control.css"><link rel="stylesheet" href="/hud-scene.css"><link rel="stylesheet" href="/control-theme.css"><link rel="stylesheet" href="/detail-panel.css"></head>
+<body data-page="control" class="desktop-control referee-page layout-page">
+<main>
+  <header class="control-header"><h1>HUD 布局</h1><p id="layout-resolution-label" class="compact-status">2560 × 1440</p></header>
+  <nav class="preview-toolbar" aria-label="社区版页面"><a href="/control">观战</a><a href="/teams">战队</a><a href="/match-records">比赛记录</a> <a href="/settings">设置</a></nav>
+  <div id="hud-layout-workspace">
+    <aside class="layout-component-rail" aria-labelledby="layout-components-heading">
+      <h2 id="layout-components-heading">调整部位</h2>
+      <div id="layout-panel" class="layout-component-tabs" role="group" aria-label="选择调整部位"></div>
+    </aside>
+    <div class="layout-canvas-area">
+      <div class="preview-toolbar layout-toolbar">
+        <label>画布缩放<select id="layout-zoom"><option value="fit">适合窗口</option><option value="1">1:1 输出像素</option><option value="2">200%</option></select></label>
+        <label>预览英雄<select id="layout-preview-hero"><option value="">跟随游戏选择</option></select></label>
+        <span id="layout-preview-status" class="compact-status" role="status"></span>
+        <p class="layout-instructions">拖动组件移动，拖右下角等比缩放。选中后用方向键移动 1 像素，按住 Shift 移动 10 像素。</p>
+      </div>
+      <div id="layout-scroll"><div id="layout-canvas">
+        <!-- HUD_SCENE -->
+      </div></div>
+    </div>
+    <form id="layout-form" class="settings-section">
+      <fieldset id="layout-fields" disabled>
+        <legend>布局设置</legend>
+        <label>输出分辨率<select id="layout-resolution">
+          <option value="2560">1440p · 2560 × 1440</option>
+          <option value="3840">4K · 3840 × 2160</option>
+          <option value="1920">1080p · 1920 × 1080</option>
+        </select></label>
+        <label class="checkbox-label"><input id="layout-link-teams" type="checkbox">统一两个队标的大小</label>
+        <div id="layout-detail-key-label" class="layout-key-field" hidden>
+          <span id="layout-detail-key-heading">对局详情按住显示</span>
+          <button type="button" id="layout-detail-key" aria-labelledby="layout-detail-key-heading layout-detail-key-value"
+            aria-describedby="layout-detail-key-status" aria-pressed="false"><span id="layout-detail-key-value">F8</span></button>
+          <span id="layout-detail-key-status" class="compact-status" role="status"></span>
+        </div>
+        <div class="layout-values">
+          <label>水平 X（像素）<input id="layout-x" type="number" min="0" max="1920" step="any" required></label>
+          <label>垂直 Y（像素）<input id="layout-y" type="number" min="0" max="1080" step="any" required></label>
+          <label>大小 %<input id="layout-scale" type="number" min="40" max="200" step="any" required></label>
+        </div>
+        <div class="inline-actions"><button id="layout-reset" type="button">恢复默认</button><button type="submit">保存并应用</button></div>
+      </fieldset>
+      <p id="layout-message" role="status">正在读取布局…</p>
+    </form>
+  </div>
+  <section class="settings-section layout-output">
+    <h2>直播透明网页</h2>
+    <div class="layout-source-row">
+      <label for="layout-output-url">浏览器源地址</label><input id="layout-output-url" readonly>
+      <button id="layout-copy" type="button">复制地址</button>
+    </div>
+    <p class="compact-status">在 OBS 或 bilibili直播姬中添加一个浏览器源，宽 <strong id="layout-output-width">2560</strong>、高 <strong id="layout-output-height">1440</strong>。更换分辨率时，请在对应软件的来源属性里调整宽高。</p>
+    <p id="layout-copy-status" role="status" class="compact-status"></p>
+  </section>
+</main>
+<script src="/control-shell.js"></script><script src="/hud-scene.js"></script><script src="/hud-preview.js"></script><script src="/detail-panel.js"></script><script src="/roshan.js"></script><script src="/app.js"></script><script src="/hud-layout.js"></script>
+</body></html>

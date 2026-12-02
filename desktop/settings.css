@@ -1,1 +1,76 @@
-html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#16201c;color:#e7e9de;font:15px/1.5 'Microsoft YaHei',sans-serif}.app-header{flex:none;display:flex;align-items:center;gap:22px;padding:14px 20px;border-bottom:1px solid #495b4e}.app-brand{display:flex;flex-direction:column;gap:3px;flex-shrink:0}.app-brand strong{color:#e6d498;font-size:20px}.app-version{font-size:12px;font-weight:400;color:#93a298}.app-watermark{font-size:11px;color:#93a298}.app-header nav{display:flex;gap:9px;flex-wrap:wrap}.app-header button{padding:10px 14px;border:1px solid #52665a;border-radius:5px;background:#24342a;color:#eee;font:inherit;cursor:pointer;white-space:nowrap}.app-header button[aria-selected=true]{background:#52663f;border-color:#a0b47b}.workspace{flex:1;min-height:0;overflow:hidden}.workspace>section{height:100%}.workspace iframe{display:block;width:100%;height:100%;border:0;background:#17201c}[hidden]{display:none!important}@media(max-width:900px){.app-header{gap:12px;padding:10px 12px}.app-brand strong{font-size:17px}.app-header button{font-size:13px;padding:8px 10px}}
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; overflow: hidden; color-scheme: dark;
+  background: var(--appearance-background, #151314); color: var(--appearance-text, #eee4d9);
+  font: 14px/1.5 "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+.window-bar {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  min-height: 41px; padding-left: 14px; border-bottom: 1px solid var(--appearance-line, #62413a);
+  background: var(--appearance-titlebar, linear-gradient(100deg, #3b2426, #251b1c 55%, #1e1819));
+  -webkit-app-region: drag; app-region: drag; user-select: none;
+}
+.app-brand { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; min-width: 0; }
+.app-brand strong { color: var(--appearance-accent, #f1d4a8); font-size: 14px; font-weight: 750; }
+.app-brand small { font-size: 11px; color: var(--appearance-muted, #c8b2a6); }
+.window-actions { display: flex; flex: none; align-self: stretch; -webkit-app-region: no-drag; app-region: no-drag; }
+.window-actions button {
+  position: relative; display: grid; place-items: center; width: 36px; padding: 0;
+  border: 0; background: transparent; color: var(--appearance-muted, #dbc7b8); cursor: pointer;
+}
+.window-actions button:hover { background: var(--appearance-hover, #493030); color: var(--appearance-accent-hover, #fff0dd); }
+.window-actions .window-close:hover { background: #923a33; color: #fff; }
+.window-actions button:focus-visible { outline: 2px solid var(--appearance-accent, #e4bc83); outline-offset: -3px; }
+.window-minimize::before { content: ''; width: 11px; border-top: 1px solid currentColor; }
+.window-maximize::before { content: ''; width: 9px; height: 9px; border: 1px solid currentColor; }
+.window-maximize[data-maximized="true"]::before { transform: translate(-2px, 2px); border-bottom-left-radius: 1px; }
+.window-maximize[data-maximized="true"]::after {
+  content: ''; width: 8px; height: 8px; position: absolute; margin: -3px 0 0 4px;
+  border-top: 1px solid currentColor; border-right: 1px solid currentColor;
+}
+.window-close::before, .window-close::after {
+  content: ''; width: 13px; border-top: 1px solid currentColor; position: absolute; transform: rotate(45deg);
+}
+.window-close::after { transform: rotate(-45deg); }
+
+.app-content { display: flex; flex: 1; min-height: 0; }
+.app-header {
+  flex: 0 0 174px; overflow: auto; padding: 14px 12px; box-sizing: border-box;
+  border-right: 1px solid var(--appearance-line, #653b37); background: var(--appearance-sidebar, linear-gradient(160deg, #332124, #1c1718 48%));
+}
+.app-header nav { display: flex; flex-direction: column; gap: 5px; }
+.app-header button {
+  text-align: left; padding: 8px 12px; border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--appearance-text, #e1d2c9); font: inherit; cursor: pointer; white-space: nowrap;
+}
+.app-header button:hover { background: var(--appearance-hover, #3b292b); border-color: var(--appearance-control-line, #664843); }
+.app-header button[aria-selected="true"] {
+  background: var(--appearance-selected, #602f2d); color: var(--appearance-text, #fff0db); border-color: var(--appearance-control-line, #9b5f4f);
+  box-shadow: inset 0 -2px var(--appearance-accent, #dfb17a);
+}
+.app-header button:focus-visible { outline: 2px solid var(--appearance-accent, #e4bc83); outline-offset: 1px; }
+.workspace { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.workspace > section { height: 100%; }
+.workspace iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--appearance-background, #151314); }
+[hidden] { display: none !important; }
+@media (max-width: 850px) {
+  .app-header { flex-basis: 132px; padding: 11px 8px; }
+  .app-header button { padding: 7px 9px; }
+}
+@media (max-width: 570px) {
+  .app-header { flex-basis: 100px; padding: 9px 5px; }
+  .app-header button { font-size: 12px; padding: 7px 6px; }
+}
+@media (max-width: 320px) { .app-brand small { display: none; } }
+.app-header { flex-basis:208px; overflow:hidden; }
+.app-header nav { height:100%; min-height:0; }
+.app-header .nav-primary { display:flex; flex:1; min-height:0; flex-direction:column; gap:5px; overflow:auto; padding:1px; }
+.app-header .nav-primary > button { flex:none; }
+.app-header button { display:flex; align-items:center; gap:9px; }
+.app-header button svg { width:17px; height:17px; flex:none; color:var(--appearance-muted, #d7b49d); }
+.app-header #tab-sponsor { flex:none; color:var(--appearance-sponsor, #ffadbd); }
+.app-header #tab-sponsor svg { color:inherit; }
+.app-header #tab-sponsor:hover, .app-header #tab-sponsor[aria-selected="true"] { color:var(--appearance-accent-hover, #ffd5df); background:var(--appearance-hover, #492831); border-color:var(--appearance-control-line, #a56879); }
+:root[data-appearance="light"] body { color-scheme: light; }
+@media(max-width:850px){.app-header{flex-basis:155px;}}
+@media(max-width:570px){.app-header{flex-basis:119px;} .app-header button{gap:5px;} .app-header button svg{width:14px;height:14px;}}

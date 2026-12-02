@@ -2,4 +2,9 @@
 /node_modules/
 /public/heroes/
 /public/hero-icons/
+/public/items/
+/public/upgrade-icons/
 /desktop/window-monitor.exe
+/public/layout-reference.png
+/dist/
+/public/sponsor-*.jpg

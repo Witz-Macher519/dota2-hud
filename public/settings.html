@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>设置 · Dota 2 观战 HUD</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/referee-control.css">
+  <link rel="stylesheet" href="/control-theme.css">
+</head>
+<body data-page="control" class="referee-page settings-page">
+<main>
+  <header class="control-header"><h1>设置</h1><p id="status" role="status">连接中…</p></header>
+  <nav class="preview-toolbar" aria-label="社区版页面"><a href="/control">观战</a><a href="/teams">战队</a><a href="/match-records">比赛记录</a><a href="/layout">HUD 布局</a></nav>
+  <div class="settings-stack">
+    <section class="settings-section" aria-labelledby="appearance-heading">
+      <h2 id="appearance-heading">外观</h2>
+      <label class="ui-setting-field">配色
+        <select id="ui-appearance" disabled>
+          <option value="dire">夜魇</option>
+          <option value="radiant">天辉</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+      </label>
+      <p id="ui-appearance-message" role="status" class="compact-status"></p>
+      <label class="ui-setting-field">界面缩放
+        <select id="ui-scale" disabled>
+          <option value="system">跟随 Windows（默认）</option>
+          <option value="100">100%</option>
+          <option value="125">125%</option>
+          <option value="150">150%</option>
+          <option value="175">175%</option>
+          <option value="200">200%</option>
+        </select>
+      </label>
+      <p class="compact-status">仅缩放桌面控制台。</p>
+      <p id="ui-scale-message" role="status" class="compact-status"></p>
+    </section>
+    <section class="settings-section" aria-labelledby="coverage-heading">
+      <h2 id="coverage-heading">观战覆盖</h2>
+      <form id="coverage-form">
+        <label class="checkbox-label coverage-switch"><input id="enabled" type="checkbox">开启桌面观战覆盖</label>
+        <label>显隐快捷键<input id="hotkey" required placeholder="Control+Shift+F11"></label>
+        <label>透明度<input id="opacity" type="number" min="0.3" max="1" step="0.05" required></label>
+        <div class="inline-actions"><button type="submit">保存覆盖设置</button><span id="coverage-message" role="status"></span></div>
+      </form>
+    </section>
+    <section class="settings-section" aria-labelledby="gsi-heading">
+      <h2 id="gsi-heading">游戏连接</h2>
+      <p class="compact-status">Dota 2 游戏状态集成地址</p>
+      <p class="service-path"><code id="settings-gsi"></code></p>
+    </section>
+    <section class="settings-section" aria-labelledby="about-heading">
+      <h2 id="about-heading">关于</h2>
+      <p class="settings-version">Dota 2 观战 HUD · 社区版</p>
+      <p class="compact-status">版本 v{{HUD_VERSION}} · by 拾肆丶</p>
+    </section>
+  </div>
+</main>
+<script src="/control-shell.js"></script><script src="/app.js"></script><script src="/referee-control.js"></script><script src="/ui-settings.js"></script>
+</body>
+</html>

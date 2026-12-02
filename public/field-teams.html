@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>场上队伍</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/referee-control.css"><link rel="stylesheet" href="/control-theme.css"></head>
+<body data-page="control" class="desktop-control referee-page"><main>
+<header class="control-header"><h1>场上队伍</h1><p id="status">连接中…</p></header>
+<nav class="preview-toolbar" aria-label="社区版页面"></nav>
+<section class="settings-section" aria-labelledby="combined-preview-heading">
+  <div class="section-heading">
+    <h2 id="combined-preview-heading">双方队标预览</h2>
+    <span id="team-preview-sample" class="compact-status" hidden>示例胜率</span>
+    <label class="checkbox-label"><input id="combined-pause-preview" type="checkbox">预览暂停</label>
+  </div>
+  <iframe id="combined-team-preview" src="/team-preview" title="天辉和夜魇场上预览"></iframe>
+</section>
+<section class="settings-section" aria-labelledby="field-pause-heading">
+  <h2 id="field-pause-heading">暂停计时</h2>
+  <form id="field-pause-form">
+    <label>计时方式<select id="pause-mode" disabled><option value="countdown">倒计时</option><option value="countup">正计时</option></select></label>
+    <label id="pause-duration-label"><span>倒计时时长（分:秒）</span><input id="pause-duration" required placeholder="15:00" maxlength="7"></label>
+    <button id="save-pause" type="submit" disabled>保存计时设置</button>
+  </form>
+  <output id="pause-countdown" aria-label="本次暂停计时">等待游戏暂停</output>
+  <p id="field-pause-status" role="status" class="compact-status"></p>
+</section>
+<section class="settings-section" aria-labelledby="teams-heading">
+  <h2 id="teams-heading">本场识别</h2>
+  <p class="compact-status">大数据胜率需要 Dota Plus 订阅</p>
+  <div class="team-controls"><section class="team-control" data-side="radiant">
+          <div class="team-library-picker" data-side="radiant"><select aria-label="天辉战队库选择"><option value="">自动读取</option><option value="manual">手动修正</option></select><button type="button">应用战队</button></div>
+          <header class="team-control-header"><h3>天辉</h3><p class="control-win-rate radiant">官方胜率 <strong id="control-win-radiant">—</strong></p></header><div class="detected-club">
+  <div><span class="compact-status">游戏自动读取</span><strong class="detected-live-name">等待识别</strong></div>
+  <img class="detected-logo-image" alt="本地战队队标" hidden>
+  <label class="detected-logo-upload">上传并保存队标<input class="detected-logo-input" type="file" accept="image/png,image/webp,image/jpeg" disabled></label>
+</div>
+          <details class="team-manual"><summary>手动修正（本场）</summary><form class="team-name-form"><input class="team-name-input" type="text" maxlength="40" aria-label="天辉战队名称" placeholder="天辉战队名称"><button type="submit">保存名称</button></form>
+          <p class="detected-team-name"></p>
+          <form class="team-abbreviation-form"><input class="team-abbreviation-input" type="text" maxlength="12" aria-label="天辉队名缩写" placeholder="显示短称，如 FM"><button type="submit">保存短称</button></form>
+          <p class="team-display-name"></p>
+          <div class="team-logo-actions"><label>上传队标 <input class="team-logo-input" type="file" accept="image/png,image/webp,image/jpeg"></label><button class="team-logo-remove" type="button">删除队标</button></div>
+          <p class="team-logo-status"></p><img class="team-logo-preview" alt="天辉队标预览" hidden></details><p class="team-message" role="status"></p><p class="team-selection-status"></p>
+
+        </section><section class="team-control" data-side="dire">
+          <div class="team-library-picker" data-side="dire"><select aria-label="夜魇战队库选择"><option value="">自动读取</option><option value="manual">手动修正</option></select><button type="button">应用战队</button></div>
+          <header class="team-control-header"><h3>夜魇</h3><p class="control-win-rate dire">官方胜率 <strong id="control-win-dire">—</strong></p></header><div class="detected-club">
+  <div><span class="compact-status">游戏自动读取</span><strong class="detected-live-name">等待识别</strong></div>
+  <img class="detected-logo-image" alt="本地战队队标" hidden>
+  <label class="detected-logo-upload">上传并保存队标<input class="detected-logo-input" type="file" accept="image/png,image/webp,image/jpeg" disabled></label>
+</div>
+          <details class="team-manual"><summary>手动修正（本场）</summary><form class="team-name-form"><input class="team-name-input" type="text" maxlength="40" aria-label="夜魇战队名称" placeholder="夜魇战队名称"><button type="submit">保存名称</button></form>
+          <p class="detected-team-name"></p>
+          <form class="team-abbreviation-form"><input class="team-abbreviation-input" type="text" maxlength="12" aria-label="夜魇队名缩写" placeholder="显示短称，如 DHP"><button type="submit">保存短称</button></form>
+          <p class="team-display-name"></p>
+          <div class="team-logo-actions"><label>上传队标 <input class="team-logo-input" type="file" accept="image/png,image/webp,image/jpeg"></label><button class="team-logo-remove" type="button">删除队标</button></div>
+          <p class="team-logo-status"></p><img class="team-logo-preview" alt="夜魇队标预览" hidden></details><p class="team-message" role="status"></p><p class="team-selection-status"></p>
+
+        </section></div></section>
+</main><script src="/control-shell.js"></script><script src="/app.js"></script><script src="/team-picker.js"></script><script src="/referee-control.js"></script><script src="/field-teams.js"></script></body></html>

@@ -1,0 +1,69 @@
+:root[data-appearance="radiant"] {
+  --appearance-background: #111b17;
+  --appearance-glow: #293e2d;
+  --appearance-surface: #19271f;
+  --appearance-surface-top: #243629;
+  --appearance-field: #131e18;
+  --appearance-text: #eaf1e8;
+  --appearance-muted: #b5cabd;
+  --appearance-accent: #e4d69c;
+  --appearance-accent-hover: #fff2c4;
+  --appearance-line: #41584a;
+  --appearance-control-line: #627b69;
+  --appearance-control: #293c30;
+  --appearance-hover: #374f3e;
+  --appearance-selected: #355643;
+  --appearance-primary-top: #347253;
+  --appearance-primary-bottom: #25583d;
+  --appearance-on-primary: #f2fff3;
+  --appearance-titlebar: linear-gradient(100deg, #293d2d, #1d2b22 55%, #18241d);
+  --appearance-sidebar: linear-gradient(160deg, #26392d, #18231d 48%);
+  --appearance-sponsor: #ffb5ca;
+}
+
+:root[data-appearance="light"] {
+  color-scheme: light;
+  --appearance-background: #f4f6fa;
+  --appearance-glow: #e4ebf5;
+  --appearance-surface: #fff;
+  --appearance-surface-top: #fbfcfe;
+  --appearance-field: #fff;
+  --appearance-text: #222b3a;
+  --appearance-muted: #505d70;
+  --appearance-accent: #254f8d;
+  --appearance-accent-hover: #15386d;
+  --appearance-line: #cdd5e2;
+  --appearance-control-line: #8797ae;
+  --appearance-control: #eef2f8;
+  --appearance-hover: #e4ebf6;
+  --appearance-selected: #dce7f7;
+  --appearance-primary-top: #3461a0;
+  --appearance-primary-bottom: #274e86;
+  --appearance-on-primary: #fff;
+  --appearance-titlebar: linear-gradient(100deg, #e5edf8, #f9fbff);
+  --appearance-sidebar: linear-gradient(160deg, #e9eff8, #f4f7fb 60%);
+  --appearance-sponsor: #9b365b;
+}
+
+:root[data-appearance="dark"] {
+  --appearance-background: #14171c;
+  --appearance-glow: #202835;
+  --appearance-surface: #1c2129;
+  --appearance-surface-top: #232a34;
+  --appearance-field: #161a21;
+  --appearance-text: #e9eef6;
+  --appearance-muted: #b5c0cf;
+  --appearance-accent: #accbff;
+  --appearance-accent-hover: #d8e7ff;
+  --appearance-line: #3b4759;
+  --appearance-control-line: #596b85;
+  --appearance-control: #26303e;
+  --appearance-hover: #303e51;
+  --appearance-selected: #32465f;
+  --appearance-primary-top: #3b5f8d;
+  --appearance-primary-bottom: #2b4b74;
+  --appearance-on-primary: #f2f7ff;
+  --appearance-titlebar: linear-gradient(100deg, #273345, #1b222d 55%, #171c24);
+  --appearance-sidebar: linear-gradient(160deg, #232d3b, #181e27 55%);
+  --appearance-sponsor: #ffb5ca;
+}

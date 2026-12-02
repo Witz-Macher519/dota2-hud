@@ -124,15 +124,15 @@ body[data-page="hud"] { background: transparent; }
 .opponent-slot[hidden] { display: none; }
 .opponent-slot img { display: block; width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; }
 .opponent-slot span { color: #e8e0c9; font-size: 11px; font-weight: 800; }
-.scoreboard table { width: 226px; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; box-shadow: 0 6px 18px rgba(0, 0, 0, .24); }
-.scoreboard.stage-last-hits table { width: 190px; }
-.scoreboard.stage-buyback table { width: 336px; }
-.scoreboard.stage-last-hits th.level, .scoreboard.stage-last-hits td.level,
-.scoreboard.stage-last-hits th.net-worth, .scoreboard.stage-last-hits td.net-worth,
-.scoreboard.stage-last-hits th.buyback, .scoreboard.stage-last-hits td.buyback,
-.scoreboard.stage-wealth th.last-hits, .scoreboard.stage-wealth td.last-hits,
-.scoreboard.stage-wealth th.buyback, .scoreboard.stage-wealth td.buyback,
-.scoreboard.stage-buyback th.last-hits, .scoreboard.stage-buyback td.last-hits { display: none; }
+.scoreboard table { width: max-content; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; box-shadow: 0 6px 18px rgba(0, 0, 0, .24); }
+/* Column widths come from the visible headers. */
+.scoreboard:not([data-columns~="last-hits"]) .last-hits,
+.scoreboard:not([data-columns~="level"]) .level,
+.scoreboard:not([data-columns~="net-worth"]) .net-worth,
+.scoreboard:not([data-columns~="buyback"]) .buyback,
+.scoreboard:not([data-columns~="net-worth-change"]) .net-worth-change { display: none; }
+.pause-countdown-overlay { display: inline-block; padding: 8px 14px; background: #121b23; color: #f5df9a; font: 700 30px system-ui; }
+.pause-countdown-overlay[hidden] { display: none; }
 .scoreboard thead tr { background: linear-gradient(90deg, rgba(5, 12, 9, 1) 0%, rgba(5, 12, 9, 1) 50%, rgba(5, 12, 9, 0) 100%); }
 .scoreboard th {
   height: 32px;
@@ -147,7 +147,9 @@ body[data-page="hud"] { background: transparent; }
 }
 .scoreboard th:first-child { width: 65px; }
 .scoreboard th.last-hits { width: 125px; }
-.scoreboard th.level { width: 46px; }
+.scoreboard th.level { width: 58px; }
+.scoreboard th.net-worth-change { width: 108px; }
+.scoreboard td.net-worth-change { color: #e8d49c; text-align: center; font-weight: 700; }
 .scoreboard th.net-worth { width: 115px; }
 .scoreboard th.buyback { width: 110px; text-align: left; padding-left: 2px; }
 .scoreboard td {
@@ -258,3 +260,7 @@ body[data-page="control"] #library-editor input {width:100%;}
 body[data-page="control"] button:disabled {opacity:.45;cursor:default;}
 @media(max-width:800px){.library-workspace{grid-template-columns:1fr;}}
 @media(max-width:1060px){.library-material-previews{grid-template-columns:1fr;}}
+.hud-pause-countdown { position: absolute; top: 0; left: 335px; z-index: 1; }
+#observer-fields { width: 100%; min-width: 0; border: 0; padding: 0; }
+#observer-form input:not([type=checkbox]) { max-width: 8rem; }
+body[data-layout-crop="true"] { min-height:100vh; background:#1d2221 url('/layout-reference.png?v=0.1.17') no-repeat; }
